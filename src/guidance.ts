@@ -1,5 +1,5 @@
 /**
- * PTC tool-call guidance text — one system-prompt section the host half
+ * Model-facing tool guidance. The PTC section is a system-prompt section the host half
  * (src/index.ts) injects on every agent whose live composition presents PTC
  * (presets ptc and cordis), placed right after the tools SDK bindings.
  *
@@ -10,10 +10,15 @@
  * "description"` rejections (the nested bash call had one; run_code itself
  * did not), so the text names the exact distinction.
  *
- * Text-only module: the section is registered per agent at host level, so no
- * mountable plugin row remains, and no preset declaration needs to carry it.
+ * The create_goal policy lives in that tool’s model-facing description instead
+ * of a separate prompt section.
  * @module @local/dsh-mode-mod/guidance
  */
+
+import { bindScopeParent, scopeOf } from '@deepseek-ai/dsh-scope'
+import type { Context } from '@deepseek-ai/cordis'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { Agent, HostContext } from './host-contract.js'
 
 /** The guidance text, one paragraph, placed beside the PTC SDK bindings. */
 export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its own '
@@ -23,3 +28,78 @@ export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its 
   + 'an omitted top-level `description` rejects the whole call before the program runs. '
   + 'Set timeouts only on individual tool calls inside run_code; omit run_code.timeoutMs '
   + 'so the configured outer default applies. Inner-tool deadlines and user cancellation still apply.'
+
+const CREATE_GOAL = 'create_goal'
+export const CREATE_GOAL_DESCRIPTION = 'Create a persistent goal only when the user explicitly asks you to '
+  + 'keep working across turns or to enable a "goal" or "目标". Complexity or multiple steps alone do not qualify.'
+
+/** Bind a description-only shadow to each Agent that inherits the native tool. */
+export function installGoalDescription(ctx: HostContext): () => void {
+  const agents = new Map<Agent, { refresh(): void; detach(): void }>()
+  let syncing = false
+  let dirty = false
+  const sync = () => {
+    dirty = true
+    if (syncing) return
+    syncing = true
+    try {
+      // Our own registrations emit tools/change synchronously. Recheck after
+      // that pass instead of reentering while an exact disposer is in flight.
+      while (dirty) {
+        dirty = false
+        for (const entry of agents.values()) entry.refresh()
+      }
+    } finally { syncing = false }
+  }
+  const attach = (agent: Agent) => {
+    if (agents.has(agent)) return
+    const tools = agent.ctx.get('tools')
+    const scope = scopeOf(agent.ctx as unknown as Context)
+    if (tools === undefined || scope !== agent) return
+    const dispose = agent.ctx.effect(() => {
+      const probe = {}
+      // Own registrations are exempt from masks. In a lookup-only child view
+      // this shadow is inherited, so the Agent's whole mask chain applies.
+      bindScopeParent(probe, scope)
+      let shadow: { source: ToolDefinition; tool: ToolDefinition; release: () => void } | undefined
+      const release = () => {
+        const current = shadow
+        shadow = undefined
+        current?.release()
+      }
+      const refresh = () => {
+        // executable() without step admission excludes conditional sources.
+        const source = tools.executable(CREATE_GOAL)
+        const visible = tools.get(CREATE_GOAL, probe)
+        const research = agent.ctx.get('agentPresets')?.composedPreset(agent.ctx) === 'web-research'
+        if (shadow !== undefined) {
+          if (!research && source === shadow.source && visible === shadow.tool) return
+          release()
+          return // tools/change schedules another pass with the shadow removed.
+        }
+        if (research || source === undefined || visible !== source || tools.get(CREATE_GOAL, scope) !== source) return
+        const tool = { ...source, description: CREATE_GOAL_DESCRIPTION }
+        try {
+          shadow = { source, tool, release: tools.register(tool) }
+        } catch (error) {
+          ctx.logger.warn('mode-mod: could not replace create_goal description: ' + String(error))
+        }
+      }
+      const detach = () => { agents.delete(agent); release() }
+      agents.set(agent, { refresh, detach: () => { detach(); void dispose() } })
+      sync()
+      // Dispose through the Agent fiber even if the Host plugin outlives it.
+      return detach
+    }, 'mode-mod: create_goal description')
+  }
+  const offChange = ctx.on('tools/change', sync)
+  const offCreated = ctx.on('agent/created', ({ agent }) => { attach(agent) })
+  for (const agent of ctx.get('agents')?.list() ?? []) attach(agent)
+  return () => {
+    offCreated?.()
+    offChange?.()
+    // Refreshers own no additional fibers, but the exact registration must
+    // also be released when this plugin unloads with Agents still alive.
+    for (const entry of agents.values()) entry.detach()
+  }
+}

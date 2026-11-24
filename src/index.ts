@@ -82,7 +82,7 @@ import { errorDetails } from './errors.js'
 
 import { randomUUID } from 'node:crypto'
 import { GOALS, loadGoalTexts, renderGoalSection } from './presets.js'
-import { PTC_GUIDANCE_TEXT } from './guidance.js'
+import { installGoalDescription, PTC_GUIDANCE_TEXT } from './guidance.js'
 import type { LanguageDocument, LanguageEntry, LanguageProjectStore } from './protocol.js'
 import {
   clearLanguageSelections, clearProjectValues, createCustomPrompt, createLanguageEntry, deleteCustomPrompt,
@@ -692,6 +692,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       sessions.clear()
     }
   }, 'mode-mod: agent sections')
+  ctx.effect(() => installGoalDescription(ctx), 'mode-mod: goal tool description')
 
   // 2. Language-requirement delivery: created/resumed agents, status settles,
   // claim tracking, and reconciliation of agents that predate this fiber.

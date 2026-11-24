@@ -121,7 +121,13 @@
    that `run_code`'s own `description` argument is required and nested
    tool-call descriptions do not satisfy it. Injected on every agent —
    subagents included — whose live composition presents PTC (presets
-   `ptc` and `cordis`).
+   `ptc` and `cordis`). The same module replaces the model-facing
+   `create_goal` description in Agents that inherit the native tool: call
+   it only on an explicit request to keep working across turns or enable a
+   "goal" or "目标", not for complexity or multiple steps alone. Native
+   tool schemas and PTC SDK bindings use the replacement in place; no
+   separate goal-call prompt is injected. Parameters, execution, tool masks
+   (including 资料搜索), and the goal prompt picker are unchanged.
 6. **Creator mode** — the former `dsh-creator-source-context` override of
    `preset-cordis`: the source-reference persona suffix and PTC tool
    presentation. `tools/verify-template.mjs` compares the overlay with the selected checkout; the repository development instructions own its allowed differences.
