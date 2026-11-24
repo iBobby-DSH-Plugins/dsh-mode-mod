@@ -15,7 +15,7 @@
  * @module @local/dsh-mode-mod/guidance
  */
 
-import { bindScopeParent, scopeOf } from '@deepseek-ai/dsh-scope'
+import { bindScopeParent, scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Agent, HostContext } from './host-contract.js'
@@ -68,8 +68,9 @@ export function installGoalDescription(ctx: HostContext): () => void {
         current?.release()
       }
       const refresh = () => {
-        // executable() without step admission excludes conditional sources.
-        const source = tools.executable(CREATE_GOAL)
+        // Start outside the Agent's own layer so the shadow cannot select itself.
+        // The live parent is usually the preset; executable() excludes conditional sources.
+        const source = tools.executable(CREATE_GOAL, scopeParentOf(scope))
         const visible = tools.get(CREATE_GOAL, probe)
         const research = agent.ctx.get('agentPresets')?.composedPreset(agent.ctx) === 'web-research'
         if (shadow !== undefined) {
@@ -77,7 +78,8 @@ export function installGoalDescription(ctx: HostContext): () => void {
           release()
           return // tools/change schedules another pass with the shadow removed.
         }
-        if (research || source === undefined || visible !== source || tools.get(CREATE_GOAL, scope) !== source) return
+        if (research || source === undefined || source.description === CREATE_GOAL_DESCRIPTION
+          || visible !== source || tools.get(CREATE_GOAL, scope) !== source) return
         const tool = { ...source, description: CREATE_GOAL_DESCRIPTION }
         try {
           shadow = { source, tool, release: tools.register(tool) }

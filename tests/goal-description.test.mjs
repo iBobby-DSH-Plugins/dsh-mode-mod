@@ -90,6 +90,30 @@ test('only the model-facing description changes, including for existing Agents a
   assert.equal(await h.description(existing.key), 'Restored native description')
 })
 
+test('an inherited preset registration is replaced even without a global tool', async t => {
+  const h = await setup(t)
+  const native = definition('Preset-native description')
+  const remove = h.standard.key.ctx.tools.register(native)
+  const owned = await h.agent('preset-agent')
+  const unload = h.install()
+  t.after(unload)
+  assert.equal(h.ctx.tools.get(name), undefined)
+  assert.equal(await h.description(owned.key), expected)
+  assert.deepEqual(h.ctx.tools.get(name, owned.key), { ...native, description: expected })
+
+  const lift = owned.key.ctx.tools.restrict({ deny: [name] })
+  assert.equal(h.ctx.tools.get(name, owned.key), undefined)
+  lift()
+  assert.equal(await h.description(owned.key), expected)
+
+  remove()
+  h.standard.key.ctx.tools.register(definition('Conditional preset description'), { when: () => false })
+  assert.equal(h.ctx.tools.get(name, owned.key).description, 'Conditional preset description')
+  const set = await h.ctx.tools.resolve({ agent: owned.key, modelSelection: { provider: 'fixture', model: 'model' }, signal: new AbortController().signal })
+  try { assert.equal(set.view(owned.key).has(name), false) }
+  finally { set.dispose() }
+})
+
 test('recomposition and live tool masks never expose the description shadow as a capability', async t => {
   const h = await setup(t)
   h.ctx.tools.register(definition())
