@@ -50,7 +50,7 @@ async function setup() {
   return { ctx, standard, research, mint, names, tool, captured }
 }
 
-test('rc.2 final model tools stay browser-only for initial research, recompose, nested and late owned tools', async () => {
+test('rc.2 final model tools stay inside the browser-plus-file allow list for initial research, recompose, nested and late owned tools', async () => {
   const h = await setup()
   try {
     h.ctx.tools.register(h.tool('bash'))
@@ -62,30 +62,56 @@ test('rc.2 final model tools stay browser-only for initial research, recompose, 
 
     // Move a live Agent between preset parents; its own profile tools persist.
     ordinary.binding.rebind(h.research.key)
-    assert.deepEqual(await h.names(ordinary.key), [])
+    // The globally registered read tool is inside the mode's allow list; the
+    // inherited subagent tools and the late Agent-owned tool are not.
+    assert.deepEqual(await h.names(ordinary.key), ['read'])
     ordinary.scope.ctx.tools.register(h.tool('late_owned_tool'))
-    assert.deepEqual(await h.names(ordinary.key), [])
+    assert.deepEqual(await h.names(ordinary.key), ['read'])
 
     const initial = await h.mint({ id: 'initial-research' }, h.research.key)
     initial.scope.ctx.tools.register(h.tool('subagent'))
-    assert.deepEqual(await h.names(initial.key), [])
+    assert.deepEqual(await h.names(initial.key), ['read'])
     const nested = await h.mint({ id: 'nested-session' }, initial.key)
     nested.scope.ctx.tools.register(h.tool('nested_owned_tool'))
-    assert.deepEqual(await h.names(nested.key), [])
+    assert.deepEqual(await h.names(nested.key), ['read'])
 
-    for (const name of [...Research.BROWSER_TOOLS, ...Research.EXCLUDED_TOOLS]) h.ctx.tools.register(h.tool(name))
-    assert.deepEqual((await h.names(ordinary.key)).sort(), [...Research.BROWSER_TOOLS].sort())
-    assert.deepEqual((await h.names(nested.key)).sort(), [...Research.BROWSER_TOOLS].sort())
+    // read is already registered above; the rest of the allow list and the
+    // excluded browser tools arrive as if the MCP server had just connected.
+    for (const name of [...Research.ALLOWED_TOOLS, ...Research.EXCLUDED_TOOLS]) {
+      if (name === 'read') continue
+      h.ctx.tools.register(h.tool(name))
+    }
+    assert.deepEqual((await h.names(ordinary.key)).sort(), [...Research.ALLOWED_TOOLS].sort())
+    assert.deepEqual((await h.names(nested.key)).sort(), [...Research.ALLOWED_TOOLS].sort())
 
     // An allowed browser tool registered in the Agent's own layer also works.
     initial.scope.ctx.tools.register(h.tool(Research.BROWSER_TOOLS[0]))
     assert.equal((await h.names(initial.key)).includes(Research.BROWSER_TOOLS[0]), true)
+    // File tools registered in the Agent's own layer are part of the boundary too.
+    initial.scope.ctx.tools.register(h.tool(Research.FILE_TOOLS[0]))
+    assert.equal((await h.names(initial.key)).includes(Research.FILE_TOOLS[0]), true)
 
     ordinary.binding.rebind(h.standard.key)
     const restored = await h.names(ordinary.key)
     for (const name of ['bash', 'read', 'subagent', 'list_subagent_profiles', 'late_owned_tool']) assert.equal(restored.includes(name), true)
     // Simultaneously open nested research remains restricted.
-    assert.deepEqual((await h.names(nested.key)).sort(), [...Research.BROWSER_TOOLS].sort())
+    assert.deepEqual((await h.names(nested.key)).sort(), [...Research.ALLOWED_TOOLS].sort())
+  } finally { await h.ctx.fiber.dispose() }
+})
+
+test('preset-scope fs tools stay visible under the deny mask', async () => {
+  const h = await setup()
+  try {
+    h.ctx.tools.register(h.tool('mcp__chrome_devtools__navigate_page'))
+    h.ctx.tools.register(h.tool('bash'))
+    // The host mounts the preset's own rows in the preset scope, exactly like
+    // the tool-fs row this preset declares; those registrations are inherited
+    // by its agents and restrictions reach them.
+    h.research.scope.ctx.tools.register(h.tool('read'))
+    h.research.scope.ctx.tools.register(h.tool('write'))
+    h.research.scope.ctx.tools.register(h.tool('glob'))
+    const agent = await h.mint({ id: 'file-research' }, h.research.key)
+    assert.deepEqual((await h.names(agent.key)).sort(), ['mcp__chrome_devtools__navigate_page', 'read', 'write'])
   } finally { await h.ctx.fiber.dispose() }
 })
 

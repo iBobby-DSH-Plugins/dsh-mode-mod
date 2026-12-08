@@ -131,61 +131,76 @@
 6. **Creator mode** — the former `dsh-creator-source-context` override of
    `preset-cordis`: the source-reference persona suffix and PTC tool
    presentation. `tools/verify-template.mjs` compares the overlay with the selected checkout; the repository development instructions own its allowed differences.
-7. **资料搜索 mode (browser-only research)** — `presets/web-research.patch.yml`
+7. **资料搜索 mode (browser plus file research)** — `presets/web-research.patch.yml`
    inserts `preset-web-research` (id `web-research`, order 5, display name
    资料搜索). The preset mounts a research persona, the standard compaction
-   group, and this package's `web-research-toolset` row
-   (`src/web-research.ts`); it mounts no model-facing tool row of its own and
-   no time-context row, so no clock reading is injected either.
-   That row registers a tool restriction in the PRESET scope, which every
-   agent of the preset inherits: the allow list is exactly the 22 Chrome
-   DevTools browser tools (`mcp__chrome_devtools__*` minus
-   `evaluate_script` and `upload_file`). Page script execution and local
-   uploads stay out, and the profiling/debugging tools (performance traces,
-   heap snapshots, screencast, logpoints, Lighthouse, CSS inspection) are not
-   listed either, so a research session can navigate, read, and interact but
-   cannot run model-authored code.
-   Every inherited global capability — bash/PowerShell, files and search,
-   PTC `run_code`, web search/fetch, subagent/workflow, skills, goals, todo,
-   present, plugin manager, MCP resource helpers, codegraph,
+   group, the file tool row, and this package's `web-research-toolset` row
+   (`src/web-research.ts`). The web composition disables the shared fs root
+   rows, so the preset mounts `@deepseek-ai/dsh-tool-fs` itself with
+   `applyPatch: true`; that row supplies read/write/edit/apply_patch in the
+   preset scope, where the mask allow list keeps them. It mounts no
+   time-context row, so no clock reading is injected either.
+   That row registers a deny mask in the PRESET scope, which every agent of the
+   preset inherits: every global tool outside the allow list is denied. The
+   allow list itself is exactly the 23 Chrome DevTools browser tools
+   (`mcp__chrome_devtools__*` minus `upload_file`) plus the four file tools
+   (`read`, `write`, `edit`, `apply_patch`), and the preset mounts
+   `@deepseek-ai/dsh-tool-fs` itself because the web composition disables the
+   shared fs root rows. The host restriction can only name global tools and it
+   masks inherited registrations, so an allow mask would also hide that
+   preset-scope fs row; the deny mask hides unrelated globals, while the
+   executor's `describe()` and the guard keep the model-facing boundary on the
+   exact allow list. Local uploads stay out; page-level JavaScript is available
+   through `evaluate_script`. The profiling/debugging tools (performance
+   traces, heap snapshots, screencast, logpoints, Lighthouse, CSS inspection)
+   are not listed either: a research session can navigate, read, interact, run
+   page script, and save or revise files, but it cannot run shell commands or
+   local code.
+   Every other inherited global capability — bash/PowerShell, glob/grep
+   search, PTC `run_code`, web search/fetch, subagent/workflow, skills, goals,
+   todo, present, plugin manager, MCP resource helpers, codegraph,
    external_subagent — is masked for these sessions only; other modes keep
    their full tool lists. Native restrictions preserve an Agent's own tool
    registrations, so the same row selects a thin `NativeToolExecutor` subclass:
-   its `describe()` projects only the 22 allowed names into the final model
-   request. A preset-owned monotonic guard rejects non-browser raw/stale calls,
-   including Agent-owned tools registered after the preset mounts. Native code
+   its `describe()` projects only the 27 allowed names into the final model
+   request. A preset-owned monotonic guard rejects calls outside that allow
+   list, including Agent-owned tools registered after the preset mounts. Native code
    still owns execution, approval, scheduling, cancellation and results. Scope
    rebind on preset switching selects/restores the corresponding executor and
    guard without changing the Agent-owned registrations. Because the
    profile's Chrome DevTools MCP row can register after the bundle patch, the
-   mask recomputes on `tools/change`:
-   before any browser tool exists it denies every global tool instead of
-   leaving the catalog open, then switches to the allow list once the browser
-   appears. A new upstream browser tool stays hidden until it is added to the
-   allow list, so an upgrade cannot silently widen the mode. The same row
+   mask recomputes on `tools/change`: a newly connected server's
+   non-allow-listed names join the deny set, and a deny set that empties lifts
+   the mask. Allow-listed names are never denied, so the file tools stay
+   available before the browser connects. A new upstream browser tool stays
+   outside the boundary until it is added to the allow list, so an upgrade
+   cannot silently widen the mode. The same row
    shadows MCP prompt text the mode cannot use: the shared
    `mcp-resource-servers` section (it advertises resource tools this mode
    masks) and every non-browser server's `mcp:<server>` instruction section,
    so codegraph/external_subagent descriptions never enter the research
    system prompt. It also shadows `ui:deliverable-file-references` (desktop
-   present/file-link guidance; this mode has no present tool and no local
-   files), `harness:source`, and `app:web-surface` (the checkout and Web GUI
-   developer orientation), since a browser-research session never edits files
-   or extends DSH. It also shadows `harness:identity`, the generic "You are an
+   present/file-link guidance; this mode has no present tool), `harness:source`,
+   and `app:web-surface` (the checkout and Web GUI developer orientation),
+   since a research session never presents deliverables through the desktop
+   surface or extends DSH. It also shadows `harness:identity`, the generic "You are an
    AI agent powered by DeepSeek Harness" opener, so the research persona is the
    mode's whole system prompt. The Chrome DevTools server's own instructions
    stay visible, and other modes keep every section unchanged.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
-   GUI URL), and the mask shadows the one required entry
-   (`working-directory:current`) with an empty optional context. A research
-   turn therefore carries neither a runtime-context injection nor a
-   time-context message; other modes keep both. Switching into the mode clears
-   an earlier retained snapshot through the harness's own "context cleared"
-   update.
+   GUI URL); the required `working-directory:current` entry stays visible
+   because the file tools resolve relative paths against it. A research turn
+   therefore carries the working directory but no other runtime context and
+   no time-context message; other modes keep everything. Switching into the
+   mode clears an earlier retained snapshot through the harness's own
+   "context cleared" update.
    The browser is the shared profile-level Chrome DevTools server: same Chrome
    profile, tabs, and login state as other sessions, no second browser and no
-   plugin-owned persistence. The persona fixes the research contract —
+   plugin-owned persistence. File editing comes from the preset's own fs row
+   (the same `read`/`write`/`edit`/`apply_patch` implementations as every
+   other preset, so the harness sandbox and approval policy still apply); the
+   persona fixes the research contract —
    search interaction only; no login/registration, non-search form
    submission, purchase, posting, deletion, messaging, or account changes; on
    login walls, paywalls, or CAPTCHAs, switch sources and say what was

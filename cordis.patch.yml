@@ -8,7 +8,7 @@
 # the /api/mode-mod/* routes; the browser half (./client) seats the goal
 # picker and project-default action beside the preset (mode) picker. The
 # Creator-mode preset-cordis override lives in the second layer,
-# presets/creator-cordis.patch.yml, and the browser-only 资料搜索 preset in
+# presets/creator-cordis.patch.yml, and the browser-plus-file 资料搜索 preset in
 # the third, presets/web-research.patch.yml — each overlay file must be a
 # single YAML document (a multi-document stream fails to parse and the whole
 # bundle is skipped).

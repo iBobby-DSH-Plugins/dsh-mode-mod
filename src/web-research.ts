@@ -2,32 +2,42 @@
  * Tool and prompt boundary for the 资料搜索 (web research) agent preset.
  *
  * The preset mounts this row so its sessions see the Chrome DevTools browser
- * tools and nothing else. The restriction is registered in the PRESET scope,
- * which every agent of that preset inherits: inherited tools (bash, fs and other
- * MCP servers) are masked. The host preserves an Agent's own registrations,
- * so a thin NativeToolExecutor description filter enforces the final model
- * allow list, and a scoped monotonic guard denies non-browser execution.
- * Native execution retains all scheduling, approval and cancellation behavior.
+ * tools plus the four file tools (read, write, edit, apply_patch) and nothing
+ * else. The restriction is registered in the PRESET scope, which every agent of
+ * that preset inherits: other inherited tools (bash, search, other MCP
+ * servers) are masked. The host preserves an Agent's own registrations, so a
+ * thin NativeToolExecutor description filter enforces the final model allow
+ * list, and a scoped monotonic guard denies everything outside it. Native
+ * execution retains all scheduling, approval and cancellation behavior.
  *
- * Two upstream tools are deliberately not in the allow list:
- * evaluate_script (arbitrary JavaScript in the page, i.e. model-authored code
- * execution) and upload_file (push local files into a page). Keeping them out
- * is what makes "browser only" a real boundary rather than a prompt-level
- * promise. The remaining Chrome DevTools tools stay out because a research
- * answer never needs them: performance traces and heap snapshots, the
- * screencast, logpoints, Lighthouse audits, and CSS inspection are debugging
- * and profiling capabilities, not reading and interaction.
+ * One upstream tool is deliberately not in the allow list: upload_file (push
+ * local files into a page). Everything the mode keeps runs in the browser or
+ * on the session's files, so "no local command execution" stays a real
+ * boundary rather than a prompt-level promise. Page-level JavaScript is
+ * allowed through evaluate_script, matching the browser's own script surface.
+ * The remaining Chrome DevTools tools stay out because a research answer never
+ * needs them: performance traces and heap snapshots, the screencast,
+ * logpoints, Lighthouse audits, and CSS inspection are debugging and profiling
+ * capabilities, not reading and interaction.
+ *
+ * File editing is deliberately narrow: read/write/edit/apply_patch only, so a
+ * research session can save or revise what it read, but it cannot execute
+ * commands, install packages, or reach the network outside the browser.
  *
  * The same boundary covers prompt text the mode cannot use. The shared MCP
  * resource section and every connected MCP server's instruction section are
  * shadowed in the preset scope: the mode masks the resource tools, and it has
  * no codegraph/external_subagent tools, so their descriptions would only
  * describe capabilities this session does not have. The browser server's own
- * instructions stay visible. The preset persona also suppresses optional
- * runtime context, and this row shadows the required working-directory
- * context, so a research turn carries no runtime-context injection: the
- * sandbox policy, approval policy, checkout, GUI URL, and working directory
- * all describe machinery a browser-only session cannot use.
+ * instructions stay visible. The preset persona suppresses optional runtime
+ * context, so the sandbox policy, approval policy, checkout, and GUI URL stay
+ * out. The required working-directory entry stays visible because the file
+ * tools write relative paths into it.
+ *
+ * The tool restriction is a deny mask rather than an allow mask: the host can
+ * only name global tools in a restriction and it masks inherited tools, so an
+ * allow mask would also hide the fs row this preset mounts for itself. The
+ * exact allow list stays enforced by the executor and the guard.
  *
  * Load order is not guaranteed: the profile's Chrome DevTools MCP row starts
  * after this bundle patch. The mask therefore recomputes on every tools/change
@@ -63,9 +73,9 @@ const MCP_SECTION_PREFIX = 'mcp:'
 const RESOURCE_SECTION = 'mcp-resource-servers'
 
 /**
- * Prompt sections that describe deployment machinery this browser-only mode
- * cannot use: desktop file/present guidance (the mode has no present tool and
- * no local files) and the harness checkout / Web GUI developer orientation
+ * Prompt sections that describe deployment machinery this mode cannot use:
+ * desktop present/file-link guidance (the mode has no present tool) and the
+ * harness checkout / Web GUI developer orientation
  * (the mode never inspects or extends DSH). Their contexts are already
  * suppressed; these are the section halves of the same guidance.
  */
@@ -79,25 +89,19 @@ const STATIC_SECTION_SHADOWS: readonly { name: string; order: 'HARNESS_IDENTITY'
 ]
 
 /**
- * The host's required working-directory runtime context. The persona
- * suppresses optional context; shadowing this required name with an empty
- * optional entry leaves the assembly with no runtime-context snapshot.
- */
-const WORKING_DIRECTORY_CONTEXT = 'working-directory:current'
-
-/**
  * The Chrome DevTools tools this mode may use, without the server prefix. The
  * allow list is exact: a tool name the server adds later stays hidden until it
  * is reviewed and listed here, so an upstream upgrade cannot silently widen
  * the mode's capability. Navigation, reading (snapshot, screenshot, console,
- * network), interaction, and tab management are the research surface; page
- * script execution, local uploads, and the profiling/debugging tools are not.
+ * network), interaction, page-level script, and tab management are the
+ * research surface; local uploads and the profiling/debugging tools are not.
  */
 const BROWSER_TOOL_NAMES = [
   'click',
   'close_page',
   'drag',
   'emulate',
+  'evaluate_script',
   'fill',
   'fill_form',
   'get_console_message',
@@ -118,8 +122,21 @@ const BROWSER_TOOL_NAMES = [
   'wait_for',
 ]
 
-/** Fully qualified allow list (22 browser tools). */
+/** Fully qualified browser allow list (23 tools). */
 export const BROWSER_TOOLS: readonly string[] = BROWSER_TOOL_NAMES.map((tool) => BROWSER_TOOL_PREFIX + tool)
+
+/**
+ * The file tools this mode may use, inherited from the profile's fs row. They
+ * let a research session save or revise what it read; command execution,
+ * package installs, search helper tools, and image tools stay out.
+ */
+const FILE_TOOL_NAMES = ['apply_patch', 'edit', 'read', 'write']
+
+/** Fully qualified file tool allow list. */
+export const FILE_TOOLS: readonly string[] = [...FILE_TOOL_NAMES]
+
+/** Every tool this mode may use: the browser subset plus the file tools. */
+export const ALLOWED_TOOLS: readonly string[] = [...BROWSER_TOOLS, ...FILE_TOOLS]
 
 /**
  * Upstream tools excluded from the allow list even though they share the
@@ -127,7 +144,6 @@ export const BROWSER_TOOLS: readonly string[] = BROWSER_TOOL_NAMES.map((tool) =>
  * place.
  */
 export const EXCLUDED_TOOLS: readonly string[] = [
-  'evaluate_script',
   'upload_file',
 ].map((tool) => BROWSER_TOOL_PREFIX + tool)
 
@@ -184,18 +200,20 @@ function mcpServerOf(tool: string): string | undefined {
 
 /**
  * Choose the tool filter the preset scope should carry.
+ *
+ * The host restriction can only name global tools, and it masks every
+ * inherited tool — including a row this preset mounts for itself, such as the
+ * fs tools. The mask therefore denies every global the allow list does not
+ * name; the preset's own fs row stays visible, while the executor's
+ * `describe()` and the guard below still hold the model-facing boundary to the
+ * exact allow list.
  * @param globals - current global tool names.
- * @returns the allow list for the browser subset, a deny-all fallback before
- *   any browser tool exists, or undefined when the registry is still empty.
+ * @returns the deny filter for every non-allow-listed global, or undefined
+ *   when the registry already contains only allowed tools.
  */
 function wantedMask(globals: readonly string[]): ToolFilter | undefined {
-  const present = BROWSER_TOOLS.filter((tool) => globals.includes(tool))
-  if (present.length > 0) return { allow: present }
-  // No browser tools yet: hide every other global capability. A session that
-  // starts in this window must not inherit bash, fs, run_code, or another MCP
-  // server just because the browser has not finished starting.
-  const others = globals.filter((tool) => tool !== 'run_code')
-  return others.length > 0 ? { deny: others } : undefined
+  const denied = globals.filter((tool) => tool !== 'run_code' && !ALLOWED_TOOLS.includes(tool))
+  return denied.length > 0 ? { deny: denied } : undefined
 }
 
 /** Stable identity of one filter, used to avoid reinstalling identical masks. */
@@ -208,9 +226,9 @@ function filterKey(filter: ToolFilter): string {
  * The preset's native executor therefore owns the final declaration boundary;
  * NativeToolExecutor retains execution, approvals, cancellation and settlement.
  */
-class BrowserResearchExecutor extends NativeToolExecutor {
+class ResearchExecutor extends NativeToolExecutor {
   override describe(tools: readonly ToolDefinition[]): ToolModelInput {
-    const allowed = tools.filter(tool => BROWSER_TOOLS.includes(tool.name))
+    const allowed = tools.filter(tool => ALLOWED_TOOLS.includes(tool.name))
     return { ...super.describe(allowed), knownNames: allowed.map(tool => tool.name) }
   }
 }
@@ -223,17 +241,10 @@ class BrowserResearchExecutor extends NativeToolExecutor {
 export function apply(ctx: WebResearchContext): void {
   // Inherited monotonic guards also cover Agent-owned and late registrations,
   // including stale/raw calls absent from the model's declaration list.
-  const releaseGuard = ctx.tools.guard(execution => BROWSER_TOOLS.includes(execution.name)
-    ? undefined : 'This research preset only permits its browser tool allow list.')
-  const releaseExecutor = ctx.tools.setExecutor(new BrowserResearchExecutor(ctx as unknown as Context))
+  const releaseGuard = ctx.tools.guard(execution => ALLOWED_TOOLS.includes(execution.name)
+    ? undefined : 'This research preset only permits its browser and file tool allow list.')
+  const releaseExecutor = ctx.tools.setExecutor(new ResearchExecutor(ctx as unknown as Context))
   const mcpSectionOrder = ctx.systemPrompt.getSectionOrder('MCP_SERVERS')
-  // The persona suppresses optional context; this empty optional entry shadows
-  // the required working-directory context the suppression would keep.
-  const directoryShadow = ctx.systemPrompt.context({
-    name: WORKING_DIRECTORY_CONTEXT,
-    order: ctx.systemPrompt.getContextOrder('WORKING_DIRECTORY'),
-    text: '',
-  })
   const staticShadows = STATIC_SECTION_SHADOWS.map(({ name, order }) =>
     ctx.systemPrompt.section({ name, order: ctx.systemPrompt.getSectionOrder(order), text: '' }))
   /** Prompt-section shadows owned by this row, by section name. */
@@ -272,14 +283,14 @@ export function apply(ctx: WebResearchContext): void {
     const globals = ctx.tools.schemas().map((tool) => tool.name)
     syncPrompt(globals)
     const next = wantedMask(globals)
-    if (next === undefined) return
-    const key = filterKey(next)
+    const key = next === undefined ? '' : filterKey(next)
     if (key === installedKey) return
     syncing = true
     try {
       // Install the replacement before lifting the old mask: restrictions
-      // intersect, so the overlap can never expose an unmasked window.
-      const nextLift = ctx.tools.restrict(next)
+      // intersect, so the overlap can never expose an unmasked window. An empty
+      // deny set lifts the previous mask instead.
+      const nextLift = next === undefined ? undefined : ctx.tools.restrict(next)
       const previousLift = lift
       lift = nextLift
       installedKey = key
@@ -301,7 +312,6 @@ export function apply(ctx: WebResearchContext): void {
     lift?.()
     lift = undefined
     installedKey = ''
-    directoryShadow()
     for (const dispose of staticShadows) dispose()
     for (const dispose of shadows.values()) dispose()
     shadows.clear()

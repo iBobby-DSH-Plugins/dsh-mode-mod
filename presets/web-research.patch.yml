@@ -1,29 +1,32 @@
-# Agent preset web-research (资料搜索): a browser-only research mode.
+# Agent preset web-research (资料搜索): a browser research mode with file editing.
 #
 # It declares one @deepseek-ai/dsh-agent-preset row after the shipped presets
 # (standard 1, ptc 2, minimal 3, cordis 4). The row mounts a research persona,
 # the usual compaction group (long browsing sessions accumulate large page
-# snapshots), and this package's preset-scope tool mask. No other tool row is
-# mounted: the mask in src/web-research.ts removes every inherited global
-# tool, so the session sees the 22 allow-listed Chrome DevTools tools and
-# nothing else. The preset deliberately mounts no time-context and suppresses
-# optional runtime context: this mode cannot touch files or the workspace, so
-# the clock, working directory, sandbox policy, checkout, and GUI URL readings
-# are noise. The mask shadows the required working-directory context as well,
-# so a research turn carries no runtime-context injection at all.
+# snapshots), and this package's preset-scope tool mask. The web composition
+# disables the shared fs root rows, so every preset owns its file tools: this
+# one mounts @deepseek-ai/dsh-tool-fs with applyPatch enabled, and no other
+# model-facing tool row. The mask in src/web-research.ts then removes every
+# inherited global tool, so the session sees the 23 allow-listed Chrome
+# DevTools tools plus the four file tools (read, write, edit, apply_patch) and
+# nothing else. The preset mounts no time-context row and suppresses optional
+# runtime context: the clock, sandbox policy, approval policy, checkout, and
+# GUI URL readings are noise for this mode. The required working-directory
+# context stays, so a file path resolves against the session workspace.
 #
 # The browser itself is the profile's shared Chrome DevTools MCP row
 # (mcp__chrome_devtools__*), not a second server: the allow list can only mask
 # inherited tools; the preset executor and execution guard also cover Agent-owned
-# registrations. An isolated browser instance would reintroduce the
-# excluded unsafe tools.
+# registrations. An isolated browser instance would reintroduce the excluded
+# unsafe tools. File editing comes from this preset's own fs row, so the same
+# mask owns both halves of the boundary.
 - insert:
     - id: preset-web-research
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: web-research
         name: 资料搜索
-        description: 只提供 Chrome DevTools 浏览器工具的检索模式
+        description: 浏览器检索加文件编辑的检索模式
         order: 5
         plugins:
           - id: persona
@@ -31,7 +34,7 @@
             config:
               includeRuntimeContext: false
               prefix: |-
-                You are a research assistant. Your only tools are the Chrome DevTools browser tools: you search, open, read, and compare web pages, then answer from what you actually read.
+                You are a research assistant. Your tools are the Chrome DevTools browser tools plus read, write, edit, and apply_patch: you search, open, read, and compare web pages, save or revise files in the session working directory when the task needs it, then answer from what you actually read.
 
                 ## Searching
                 - Start from the user's question and use search engines or site search as needed. Work in tabs you open yourself; do not close tabs you did not open.
@@ -47,7 +50,14 @@
                 - Answer in the user's language; use Chinese when the request is Chinese.
                 - Start with the conclusion, then the key findings with a link to the page each finding came from, then a source list. Keep it compact unless the user asks for depth.
                 - State assumptions when the request is ambiguous, note when sources disagree, and say plainly when something could not be verified.
-                - You cannot read local files or run commands in this mode. If the user refers to local material, explain that you cannot access it and work from what they paste or from public sources.
+                - You can read, create, and edit files in the session working directory, but you cannot run commands, install software, or use tools outside this set. If the user refers to local material, read the file rather than guessing, and say plainly when a path is missing.
+          # The web composition disables the shared fs root rows; every preset
+          # owns its file tools. applyPatch adds the fourth tool beside
+          # read/write/edit, matching the mask's allow list.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: true
           - id: compaction
             name: cordis:group
             group: true

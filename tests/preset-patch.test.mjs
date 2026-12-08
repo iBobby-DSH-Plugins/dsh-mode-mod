@@ -33,22 +33,27 @@ test('the web-research preset is declared after the shipped modes', () => {
   }
 })
 
-test('the preset mounts only prompt/context rows and the browser tool mask', () => {
+test('the preset mounts the fs row, the prompt rows, and the browser tool mask', () => {
   const preset = declaration()
   const ids = preset.config.plugins.map((plugin) => plugin.id)
-  assert.deepEqual(ids, ['persona', 'compaction', 'web-research-toolset'])
+  assert.deepEqual(ids, ['persona', 'tool-fs', 'compaction', 'web-research-toolset'])
   const names = preset.config.plugins.map((plugin) => plugin.name)
   assert.deepEqual(names, [
     '@deepseek-ai/dsh-persona',
+    '@deepseek-ai/dsh-tool-fs',
     'cordis:group',
     '@local/dsh-mode-mod/web-research',
   ])
+  // The web composition disables the shared fs rows, so the preset mounts its
+  // own fs row and enables apply_patch beside read/write/edit.
+  const fsRows = preset.config.plugins.filter((plugin) => plugin.name === '@deepseek-ai/dsh-tool-fs')
+  assert.equal(fsRows.length, 1)
+  assert.equal(fsRows[0].config.applyPatch, true)
   // No time-context row: the mode injects no clock message either.
   assert.equal(names.includes('@deepseek-ai/dsh-time-context'), false)
-  // No model-facing tool plugin (bash, fs, web, skill, subagent, present,
-  // goal, todo, plugin manager, PTC) may be mounted here: the mask owns the
-  // tool boundary, and this preset contributes no scoped tool of its own.
-  for (const name of names) {
+  // No other model-facing tool plugin (bash, search, web, skill, subagent,
+  // present, goal, todo, plugin manager, PTC) may be mounted here.
+  for (const name of names.filter((name) => name !== '@deepseek-ai/dsh-tool-fs')) {
     assert.equal(/tool-|command-|skill|present|subagent|workflow/.test(name), false, `tool plugin mounted: ${name}`)
   }
   const compaction = preset.config.plugins.find((plugin) => plugin.id === 'compaction')
@@ -60,15 +65,15 @@ test('the persona states the research boundaries the contract requires', () => {
   const preset = declaration()
   const persona = preset.config.plugins.find((plugin) => plugin.id === 'persona')
   const text = persona.config.prefix
-  assert.match(text, /only tools are the Chrome DevTools browser tools/)
+  assert.match(text, /Chrome DevTools browser tools plus read, write, edit, and apply_patch/)
   assert.match(text, /Do not log in or register/)
   assert.match(text, /do not try to bypass it/)
   assert.match(text, /two independent sources/)
   assert.match(text, /Start with the conclusion/)
-  assert.match(text, /You cannot read local files or run commands/)
+  assert.match(text, /cannot run commands, install software/)
   assert.equal(persona.config.complete, undefined, 'complete mode would suppress the tool guidance as well')
-  // The runtime-context snapshot is suppressed for this mode; the mask shadows
-  // the one required entry (working directory) that suppression would keep.
+  // Optional runtime context is suppressed for this mode; the required working
+  // directory entry stays visible so the file tools resolve paths there.
   assert.equal(persona.config.includeRuntimeContext, false)
 })
 

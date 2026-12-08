@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { apply, BROWSER_TOOLS, EXCLUDED_TOOLS } from '../lib/web-research.js'
+import { apply, ALLOWED_TOOLS, BROWSER_TOOLS, EXCLUDED_TOOLS, FILE_TOOLS } from '../lib/web-research.js'
 
 /** Fake preset-scope context with mutable global tool and prompt registries. */
 function fixture(initial) {
@@ -57,75 +57,83 @@ function fixture(initial) {
 }
 
 const BROWSER = [...BROWSER_TOOLS]
+const ALLOWED = [...ALLOWED_TOOLS]
 
-test('the allow list is the 22 browser tools and excludes the two unsafe tools', () => {
-  assert.equal(BROWSER_TOOLS.length, 22)
-  assert.equal(new Set(BROWSER_TOOLS).size, 22)
+test('the allow list is exactly the 23 browser tools plus the four file tools', () => {
+  assert.equal(BROWSER_TOOLS.length, 23)
+  assert.equal(new Set(BROWSER_TOOLS).size, 23)
+  assert.deepEqual(FILE_TOOLS, ['apply_patch', 'edit', 'read', 'write'])
+  assert.equal(ALLOWED_TOOLS.length, 27)
+  assert.equal(new Set(ALLOWED_TOOLS).size, 27)
   for (const excluded of EXCLUDED_TOOLS) {
-    assert.equal(BROWSER_TOOLS.includes(excluded), false)
+    assert.equal(ALLOWED_TOOLS.includes(excluded), false)
   }
-  assert.deepEqual(EXCLUDED_TOOLS, [
-    'mcp__chrome_devtools__evaluate_script',
-    'mcp__chrome_devtools__upload_file',
-  ])
+  assert.deepEqual(EXCLUDED_TOOLS, ['mcp__chrome_devtools__upload_file'])
+  // Page-level script execution is part of the research surface.
+  assert.equal(BROWSER_TOOLS.includes('mcp__chrome_devtools__evaluate_script'), true)
   for (const name of BROWSER_TOOLS) assert.match(name, /^mcp__chrome_devtools__/)
+  for (const name of FILE_TOOLS) assert.equal(name.startsWith('mcp__'), false)
 })
 
-test('with the browser tools registered the preset scope is masked to the allow list', () => {
-  const f = fixture([...BROWSER, 'mcp__codegraph__codegraph_explore', 'bash', 'read'])
+test('every global the allow list does not name is denied', () => {
+  const f = fixture([...ALLOWED, 'mcp__codegraph__codegraph_explore', 'bash', 'glob'])
   assert.equal(f.filters.length, 1)
-  assert.deepEqual(f.filters[0].allow, BROWSER)
-  assert.equal(f.filters[0].deny, undefined)
+  assert.equal(f.filters[0].allow, undefined)
+  assert.deepEqual(f.filters[0].deny, ['mcp__codegraph__codegraph_explore', 'bash', 'glob'])
 })
 
-test('before the browser tools exist every other global tool is denied', () => {
-  const f = fixture(['bash', 'read', 'run_code', 'mcp__codegraph__codegraph_explore'])
-  assert.equal(f.filters.length, 1)
-  assert.deepEqual([...f.filters[0].deny].sort(), ['bash', 'mcp__codegraph__codegraph_explore', 'read'])
-  // The reserved PTC transport name can never be named by a restriction.
-  assert.equal(f.filters[0].deny.includes('run_code'), false)
+test('the file tools are never part of the deny set', () => {
+  const f = fixture(['read', 'write', 'read_image', 'bash'])
+  assert.deepEqual(f.filters[0].deny, ['read_image', 'bash'])
 })
 
-test('the mask follows the live registry when the browser finally registers', () => {
-  const f = fixture(['bash', 'mcp__codegraph__codegraph_explore'])
+test('a registry that holds only allow-listed tools installs no restriction', () => {
+  const f = fixture(ALLOWED)
+  assert.equal(f.filters.length, 0)
+  f.names.push('mcp__chrome_devtools__future_tool')
+  f.change()
   assert.equal(f.filters.length, 1)
-  f.names.push(...BROWSER)
+  // A new upstream browser tool stays outside the boundary until it is listed.
+  assert.deepEqual(f.filters[0].deny, ['mcp__chrome_devtools__future_tool'])
+})
+
+test('the deny set changes only when a non-allow-listed global appears', () => {
+  const f = fixture(['bash'])
+  assert.deepEqual(f.filters[0].deny, ['bash'])
+  f.names.push(...BROWSER, 'read', 'write')
+  f.change()
+  // Connecting the browser and exposing the file tools adds no deny entry.
+  assert.equal(f.filters.length, 1)
+  f.names.push('mcp__chrome_devtools__future_tool')
   f.change()
   assert.equal(f.filters.length, 2)
-  assert.deepEqual(f.filters[1].allow, BROWSER)
-  // The deny fallback is lifted only after the replacement is installed.
+  assert.deepEqual(f.filters[1].deny, ['bash', 'mcp__chrome_devtools__future_tool'])
+  // The replacement is installed before the previous deny mask is lifted.
   assert.equal(f.lifts.length, 1)
-  assert.deepEqual(f.lifts[0].deny, ['bash', 'mcp__codegraph__codegraph_explore'])
+  assert.deepEqual(f.lifts[0].deny, ['bash'])
 })
 
-test('an unchanged allow list is not reinstalled when unrelated tools appear', () => {
-  const f = fixture(BROWSER)
-  f.names.push('mcp__chrome_devtools__future_tool', 'mcp__other__tool')
-  f.change()
-  assert.equal(f.filters.length, 1)
-  // A new upstream browser tool stays hidden until it is explicitly listed.
-  assert.equal(f.filters[0].allow.includes('mcp__chrome_devtools__future_tool'), false)
-})
-
-test('a partially available browser exposes only the tools that are present', () => {
-  const present = BROWSER.slice(0, 21)
-  const f = fixture(present)
-  assert.equal(f.filters.length, 1)
-  assert.deepEqual(f.filters[0].allow, present)
-})
-
-test('an empty registry installs no restriction and a later browser installs one', () => {
+test('an empty registry installs nothing and allowed tools never add a restriction', () => {
   const f = fixture([])
   assert.equal(f.filters.length, 0)
-  f.names.push(...BROWSER)
+  f.names.push(...ALLOWED)
   f.change()
+  assert.equal(f.filters.length, 0)
+})
+
+test('a deny set that empties lifts the installed mask', () => {
+  const f = fixture(['bash'])
   assert.equal(f.filters.length, 1)
-  assert.deepEqual(f.filters[0].allow, BROWSER)
+  f.names.length = 0
+  f.names.push(...ALLOWED)
+  f.change()
+  assert.equal(f.lifts.length, 1)
+  assert.deepEqual(f.lifts[0].deny, ['bash'])
 })
 
 test('the mode shadows the resource section and every non-browser server description', () => {
   const f = fixture([
-    ...BROWSER,
+    ...ALLOWED,
     'mcp__codegraph__codegraph_explore',
     'mcp__external_subagent__sfd_subagent_spawn',
     'bash',
@@ -162,25 +170,25 @@ test('deployment guidance and the resource section are shadowed before any MCP s
 })
 
 test('a server description is shadowed as soon as its tools appear, and dropped when they leave', () => {
-  const f = fixture(BROWSER)
+  const f = fixture(ALLOWED)
   assert.equal(f.sections.has('mcp:codegraph'), false)
   f.names.push('mcp__codegraph__codegraph_explore')
   f.change()
   assert.equal(f.sections.has('mcp:codegraph'), true)
-  f.names.length = BROWSER.length
+  f.names.length = ALLOWED.length
   f.change()
   assert.equal(f.sections.has('mcp:codegraph'), false)
 })
 
-test('the required working-directory context is shadowed by an empty optional entry', () => {
-  const f = fixture(BROWSER)
-  assert.deepEqual([...f.contexts.keys()], ['working-directory:current'])
-  assert.equal(f.contexts.get('working-directory:current').text, '')
-  assert.equal(f.contexts.get('working-directory:current').order, 400)
+test('the required working-directory context stays visible for file paths', () => {
+  const f = fixture(ALLOWED)
+  // The persona suppresses optional context; the mask no longer shadows the
+  // required working directory, because the file tools resolve paths there.
+  assert.equal(f.contexts.size, 0)
 })
 
 test('disposing the row lifts the mask, removes the shadows, and stops reacting to registry changes', () => {
-  const f = fixture([...BROWSER, 'mcp__codegraph__codegraph_explore'])
+  const f = fixture([...ALLOWED, 'mcp__codegraph__codegraph_explore'])
   f.dispose()
   assert.equal(f.lifts.length, 1)
   assert.equal(f.sections.size, 0)
@@ -201,7 +209,7 @@ test('a rejected mask is reported and never escapes the refresh callback', () =>
     tools: {
       setExecutor: () => () => {},
       guard: () => () => {},
-      schemas: () => [{ name: 'mcp__chrome_devtools__navigate_page' }],
+      schemas: () => [{ name: 'mcp__chrome_devtools__navigate_page' }, { name: 'bash' }],
       restrict() { attempts += 1; throw new Error('unknown global tool') },
     },
     systemPrompt: {
