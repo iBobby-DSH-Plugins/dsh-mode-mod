@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { apply } from '../lib/index.js'
-import { PTC_GUIDANCE_TEXT } from '../lib/guidance.js'
+import { PTC_GUIDANCE_TEXT, RESEARCH_PTC_GUIDANCE_TEXT } from '../lib/guidance.js'
 
 // The plugin reads and writes plugin data under DSH_HOME; keep the suite off
 // the developer's real store.
@@ -77,6 +77,13 @@ test('guidance reads the live agent registry after the registering context becom
   assert.equal(guidance.text(), '')
   f.preset('cordis')
   assert.equal(guidance.text(), PTC_GUIDANCE_TEXT)
+  // The research PTC preset carries the short data-writing recipe instead.
+  f.preset('web-research-ptc')
+  assert.equal(guidance.text(), RESEARCH_PTC_GUIDANCE_TEXT)
+  assert.match(RESEARCH_PTC_GUIDANCE_TEXT, /single tools\.write call/)
+  assert.match(RESEARCH_PTC_GUIDANCE_TEXT, /Do not log the full rows/)
+  f.preset('web-research')
+  assert.equal(guidance.text(), '')
   f.disposePlugin()
   f.disposeAgent()
 })

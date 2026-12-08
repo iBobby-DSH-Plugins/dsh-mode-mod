@@ -82,7 +82,7 @@ import { errorDetails } from './errors.js'
 
 import { randomUUID } from 'node:crypto'
 import { GOALS, loadGoalTexts, renderGoalSection } from './presets.js'
-import { installGoalDescription, PTC_GUIDANCE_TEXT } from './guidance.js'
+import { installGoalDescription, ptcGuidanceFor } from './guidance.js'
 import type { LanguageDocument, LanguageEntry, LanguageProjectStore } from './protocol.js'
 import {
   clearLanguageSelections, clearProjectValues, createCustomPrompt, createLanguageEntry, deleteCustomPrompt,
@@ -96,9 +96,6 @@ export const name = 'mode-mod'
 
 /** The preset registry reads composition; the web server mounts the API; the registry lists agents for reconciliation; the projection registry maintains delivered-marker state. */
 export const inject = ['agentPresets', 'webServer', 'agents', 'sessionProjections']
-
-/** Preset ids whose composition presents PTC and therefore carries the run_code guidance. */
-const GUIDANCE_PRESETS = new Set(['ptc', 'cordis', 'web-research-ptc'])
 
 /** A session id the goal API accepts even when no live agent owns it (a closed session's stored value). */
 const SESSION_ID_PATTERN = /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -668,8 +665,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
         order: prompt.getSectionOrder('TOOLS_SDK') + 1,
         text: (context) => {
           const target = context?.agent ?? agent
-          const preset = target.ctx.get('agentPresets')?.composedPreset(target.ctx)
-          return GUIDANCE_PRESETS.has(preset ?? '') ? PTC_GUIDANCE_TEXT : ''
+          return ptcGuidanceFor(target.ctx.get('agentPresets')?.composedPreset(target.ctx))
         },
       }, 'mode-mod: guidance section')
     }

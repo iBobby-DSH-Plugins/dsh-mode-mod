@@ -1,8 +1,9 @@
 /**
  * Model-facing tool guidance. The PTC section is a system-prompt section the host half
- * (src/index.ts) injects on every agent whose live composition presents PTC
- * (presets ptc, cordis, and the PTC research preset), placed right after the
- * tools SDK bindings.
+ * (src/index.ts) injects on every agent whose live composition presents PTC,
+ * placed right after the tools SDK bindings. Presets ptc and cordis carry the
+ * generic run_code argument reminder; the research PTC preset carries a short
+ * data-writing recipe instead.
  *
  * It reminds the model that the run_code tool's own `description` argument is
  * required on every run_code call: nested tool calls inside the program carry
@@ -35,6 +36,40 @@ export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its 
  * research for goal-description purposes: their masks hide `create_goal`.
  */
 export const RESEARCH_PRESETS: ReadonlySet<string> = new Set(['web-research', 'web-research-ptc'])
+
+/**
+ * Preset ids whose composition presents PTC and carries the generic run_code
+ * argument reminder.
+ */
+export const PTC_PRESETS: ReadonlySet<string> = new Set(['ptc', 'cordis'])
+
+/** The research PTC preset; it trades the generic reminder for the recipe below. */
+export const RESEARCH_PTC_PRESET = 'web-research-ptc'
+
+/**
+ * Short recipe for 资料整理: the mode exists to move page data into files, so
+ * it gets the one pattern that matters instead of the full PTC syntax
+ * reminder. Keep this text tight — a small model reads it alongside the SDK.
+ */
+export const RESEARCH_PTC_GUIDANCE_TEXT = [
+  'PTC recipe for this mode: keep one run_code program per task.',
+  '- Only run_code is directly callable; call the browser and file tools inside it as tools.<name>(args).',
+  '- Extract page rows with tools.mcp__chrome_devtools__evaluate_script and keep them in a program variable.',
+  '- Loop the pages, accumulate everything in that variable, then save once with a single tools.write call at the end; a relative path such as "out.csv" lands in the session working directory.',
+  '- Pass data inside the program. Do not log the full rows or retype them into later calls; log at most a count or a tiny sample.',
+  '- One simple program that extracts, accumulates, and writes is enough; complex PTC is not needed.',
+  '- `code` and `description` are both required on run_code. Put timeouts on individual tool calls and omit run_code.timeoutMs.',
+].join('\n')
+
+/**
+ * The PTC guidance text for one preset.
+ * @param preset - the agent's composed preset id.
+ * @returns the research recipe, the generic reminder, or empty text.
+ */
+export function ptcGuidanceFor(preset: string | undefined): string {
+  if (preset === RESEARCH_PTC_PRESET) return RESEARCH_PTC_GUIDANCE_TEXT
+  return preset !== undefined && PTC_PRESETS.has(preset) ? PTC_GUIDANCE_TEXT : ''
+}
 
 const CREATE_GOAL = 'create_goal'
 export const CREATE_GOAL_DESCRIPTION = 'Create a persistent goal only when the user explicitly asks you to '

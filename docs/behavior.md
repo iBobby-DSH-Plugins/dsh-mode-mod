@@ -166,8 +166,11 @@
    it leaves the executor slot to PTC and admits the reserved `run_code`
    transport through the guard, so the same allow list arrives as program
    bindings while every nested call stays on it. The PTC SDK is generated from
-   the same deny restriction, and the `run_code` argument guidance section
-   covers this preset because it presents PTC.
+   the same deny restriction. Instead of the generic `run_code` argument
+   reminder, this preset receives a short data-writing recipe: one program per
+   task, extract rows with `evaluate_script`, accumulate them in a variable,
+   write once with `tools.write` at the end, and never page the rows back
+   through the model (no full-row logging, no retyping).
    Every other inherited global capability — bash/PowerShell, glob/grep
    search, PTC `run_code`, web search/fetch, subagent/workflow, skills, goals,
    todo, present, plugin manager, MCP resource helpers, codegraph,
