@@ -1,7 +1,8 @@
 /**
  * Model-facing tool guidance. The PTC section is a system-prompt section the host half
  * (src/index.ts) injects on every agent whose live composition presents PTC
- * (presets ptc and cordis), placed right after the tools SDK bindings.
+ * (presets ptc, cordis, and the PTC research preset), placed right after the
+ * tools SDK bindings.
  *
  * It reminds the model that the run_code tool's own `description` argument is
  * required on every run_code call: nested tool calls inside the program carry
@@ -28,6 +29,12 @@ export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its 
   + 'an omitted top-level `description` rejects the whole call before the program runs. '
   + 'Set timeouts only on individual tool calls inside run_code; omit run_code.timeoutMs '
   + 'so the configured outer default applies. Inner-tool deadlines and user cancellation still apply.'
+
+/**
+ * Preset ids whose sessions are the browser/file research modes. Both are
+ * research for goal-description purposes: their masks hide `create_goal`.
+ */
+export const RESEARCH_PRESETS: ReadonlySet<string> = new Set(['web-research', 'web-research-ptc'])
 
 const CREATE_GOAL = 'create_goal'
 export const CREATE_GOAL_DESCRIPTION = 'Create a persistent goal only when the user explicitly asks you to '
@@ -72,7 +79,7 @@ export function installGoalDescription(ctx: HostContext): () => void {
         // The live parent is usually the preset; executable() excludes conditional sources.
         const source = tools.executable(CREATE_GOAL, scopeParentOf(scope))
         const visible = tools.get(CREATE_GOAL, probe)
-        const research = agent.ctx.get('agentPresets')?.composedPreset(agent.ctx) === 'web-research'
+        const research = RESEARCH_PRESETS.has(agent.ctx.get('agentPresets')?.composedPreset(agent.ctx) ?? '')
         if (shadow !== undefined) {
           if (!research && source === shadow.source && visible === shadow.tool) return
           release()

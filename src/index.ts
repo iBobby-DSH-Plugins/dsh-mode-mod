@@ -98,7 +98,7 @@ export const name = 'mode-mod'
 export const inject = ['agentPresets', 'webServer', 'agents', 'sessionProjections']
 
 /** Preset ids whose composition presents PTC and therefore carries the run_code guidance. */
-const GUIDANCE_PRESETS = new Set(['ptc', 'cordis'])
+const GUIDANCE_PRESETS = new Set(['ptc', 'cordis', 'web-research-ptc'])
 
 /** A session id the goal API accepts even when no live agent owns it (a closed session's stored value). */
 const SESSION_ID_PATTERN = /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

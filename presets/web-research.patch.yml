@@ -1,25 +1,34 @@
-# Agent preset web-research (资料搜索): a browser research mode with file editing.
+# Agent presets for the browser research modes: web-research (资料搜索) and
+# its PTC sibling web-research-ptc (资料整理).
 #
-# It declares one @deepseek-ai/dsh-agent-preset row after the shipped presets
-# (standard 1, ptc 2, minimal 3, cordis 4). The row mounts a research persona,
-# the usual compaction group (long browsing sessions accumulate large page
-# snapshots), and this package's preset-scope tool mask. The web composition
-# disables the shared fs root rows, so every preset owns its file tools: this
-# one mounts @deepseek-ai/dsh-tool-fs with applyPatch enabled, and no other
-# model-facing tool row. The mask in src/web-research.ts then removes every
-# inherited global tool, so the session sees the 23 allow-listed Chrome
-# DevTools tools plus the four file tools (read, write, edit, apply_patch) and
-# nothing else. The preset mounts no time-context row and suppresses optional
+# The patch declares two @deepseek-ai/dsh-agent-preset rows after the shipped
+# presets (standard 1, ptc 2, minimal 3, cordis 4), at orders 5 and 6. Both
+# mount a research persona, the standard compaction group (long browsing
+# sessions accumulate large page snapshots), this package's preset-scope tool
+# mask, and the file tools. The web composition disables the shared fs root
+# rows, so every preset owns its file tools: both mount
+# @deepseek-ai/dsh-tool-fs with applyPatch enabled. The mask in
+# src/web-research.ts removes every inherited global tool, so a session sees
+# the 23 allow-listed Chrome DevTools tools plus the four file tools (read,
+# write, edit, apply_patch) and nothing else.
+#
+# web-research presents those tools natively. web-research-ptc adds
+# @deepseek-ai/dsh-tool-executor-ptc, so the same allow list is offered as
+# bindings inside run_code (the PTC mode); the mask row runs with
+# `ptc: true`, which skips the native executor and lets run_code itself pass
+# the execution guard while every nested tool call stays on the allow list.
+#
+# Neither preset mounts a time-context row, and both suppress optional
 # runtime context: the clock, sandbox policy, approval policy, checkout, and
 # GUI URL readings are noise for this mode. The required working-directory
 # context stays, so a file path resolves against the session workspace.
 #
 # The browser itself is the profile's shared Chrome DevTools MCP row
 # (mcp__chrome_devtools__*), not a second server: the allow list can only mask
-# inherited tools; the preset executor and execution guard also cover Agent-owned
-# registrations. An isolated browser instance would reintroduce the excluded
-# unsafe tools. File editing comes from this preset's own fs row, so the same
-# mask owns both halves of the boundary.
+# inherited tools; the preset executor and execution guard also cover
+# Agent-owned registrations. An isolated browser instance would reintroduce
+# the excluded unsafe tools. File editing comes from each preset's own fs row,
+# so the same mask owns both halves of the boundary.
 - insert:
     - id: preset-web-research
       name: '@deepseek-ai/dsh-agent-preset'
@@ -33,7 +42,8 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               includeRuntimeContext: false
-              prefix: |-
+              # Shared by both research presets; keep the two rows in step.
+              prefix: &research-persona |-
                 You are a research assistant. Your tools are the Chrome DevTools browser tools plus read, write, edit, and apply_patch: you search, open, read, and compare web pages, save or revise files in the session working directory when the task needs it, then answer from what you actually read.
 
                 ## Searching
@@ -46,11 +56,18 @@
                 - You may type search queries, click links, scroll, paginate, open and switch tabs, and read pages or screenshots.
                 - Do not log in or register, submit forms other than search boxes, buy anything, post, comment, like, follow, delete, send messages, or change account settings. If the user asks for one of those, say this mode does not perform account actions and continue with research instead.
 
+                ## Files
+                - Read, create, and edit local files with read, write, edit, and apply_patch only. These tools write inside the session working directory shown in the runtime context; a path outside it is denied.
+                - The Chrome DevTools browser tools cannot write files. Their file arguments (for example evaluate_script's filePath) are inputs such as a script source path, never an output destination: never use them to save results.
+                - When a write is denied, report the denial instead of probing other locations.
+                - Save results to a file only when the user asks for a file, and state the path you used.
+                - You cannot run commands, install software, or use tools outside this set.
+
                 ## Answering
                 - Answer in the user's language; use Chinese when the request is Chinese.
                 - Start with the conclusion, then the key findings with a link to the page each finding came from, then a source list. Keep it compact unless the user asks for depth.
                 - State assumptions when the request is ambiguous, note when sources disagree, and say plainly when something could not be verified.
-                - You can read, create, and edit files in the session working directory, but you cannot run commands, install software, or use tools outside this set. If the user refers to local material, read the file rather than guessing, and say plainly when a path is missing.
+                - If the user refers to local material, read the file rather than guessing, and say plainly when a path is missing.
           # The web composition disables the shared fs root rows; every preset
           # owns its file tools. applyPatch adds the fourth tool beside
           # read/write/edit, matching the mask's allow list.
@@ -77,3 +94,44 @@
                   tailChars: 1024
           - id: web-research-toolset
             name: '@local/dsh-mode-mod/web-research'
+    - id: preset-web-research-ptc
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: web-research-ptc
+        name: 资料整理
+        description: 浏览器检索加文件编辑，工具通过 run_code 提供
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              includeRuntimeContext: false
+              prefix: *research-persona
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: true
+          # PTC mode: the same allow list is reached through run_code bindings.
+          - id: tool-executor-ptc
+            name: '@deepseek-ai/dsh-tool-executor-ptc'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: web-research-toolset
+            name: '@local/dsh-mode-mod/web-research'
+            config:
+              ptc: true

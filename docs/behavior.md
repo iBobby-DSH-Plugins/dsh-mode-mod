@@ -155,7 +155,19 @@
    traces, heap snapshots, screencast, logpoints, Lighthouse, CSS inspection)
    are not listed either: a research session can navigate, read, interact, run
    page script, and save or revise files, but it cannot run shell commands or
-   local code.
+   local code. The persona also states the file channel explicitly: the
+   browser tools cannot write files (`evaluate_script`'s `filePath` is an
+   input such as a script source path), writes go through
+   `read`/`write`/`edit`/`apply_patch` inside the working directory, and a
+   denied write is reported instead of probed elsewhere.
+   The sibling preset `web-research-ptc` (资料整理, order 6) mounts the same
+   persona text, fs row, compaction group, and mask, plus
+   `@deepseek-ai/dsh-tool-executor-ptc`. Its mask row runs with `ptc: true`:
+   it leaves the executor slot to PTC and admits the reserved `run_code`
+   transport through the guard, so the same allow list arrives as program
+   bindings while every nested call stays on it. The PTC SDK is generated from
+   the same deny restriction, and the `run_code` argument guidance section
+   covers this preset because it presents PTC.
    Every other inherited global capability — bash/PowerShell, glob/grep
    search, PTC `run_code`, web search/fetch, subagent/workflow, skills, goals,
    todo, present, plugin manager, MCP resource helpers, codegraph,
@@ -187,6 +199,20 @@
    AI agent powered by DeepSeek Harness" opener, so the research persona is the
    mode's whole system prompt. The Chrome DevTools server's own instructions
    stay visible, and other modes keep every section unchanged.
+   Known limitation: sections a plugin registers on the **agent** scope cannot
+   be shadowed from a preset scope, because the nearest scope wins and
+   registering the same name in that scope is a duplicate error. The
+   `dsh-subagent` plugin registers its `dsh-subagent:profiles` catalog on every
+   top-level agent, so that text still reaches a research turn even though the
+   mode hides the subagent tools. Fixing it belongs to the section owner (for
+   example, publish the catalog as an optional context entry so
+   `includeRuntimeContext: false` suppresses it in bulk) or to a host-level
+   scoped-section suppression; the mode mask cannot remove it. The same reach
+   limit applies to agent-owned tools: a preset restriction cannot name them,
+   so those registrations stay visible to the PTC SDK (the tool executor's
+   `describe()` hides them only in native mode). The execution guard still
+   denies them, so they remain uncallable; hiding them from the SDK needs the
+   owning plugin to stop attaching them for this preset.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
    GUI URL); the required `working-directory:current` entry stays visible

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { apply, ALLOWED_TOOLS, BROWSER_TOOLS, EXCLUDED_TOOLS, FILE_TOOLS } from '../lib/web-research.js'
 
 /** Fake preset-scope context with mutable global tool and prompt registries. */
-function fixture(initial) {
+function fixture(initial, config) {
   const names = [...initial]
   const filters = []
   const lifts = []
@@ -12,9 +12,11 @@ function fixture(initial) {
   const disposers = []
   const sections = new Map()
   const contexts = new Map()
+  const guards = []
+  let executorSets = 0
   const tools = {
-    setExecutor: () => () => {},
-    guard: () => () => {},
+    setExecutor: () => { executorSets += 1; return () => {} },
+    guard(fn) { guards.push(fn); return () => {} },
     schemas: () => names.map((name) => ({ name })),
     restrict(filter) {
       filters.push(filter)
@@ -43,7 +45,7 @@ function fixture(initial) {
     },
     effect(fn) { disposers.push(fn()) },
   }
-  apply(ctx)
+  apply(ctx, config)
   return {
     names,
     filters,
@@ -51,6 +53,8 @@ function fixture(initial) {
     warnings,
     sections,
     contexts,
+    guards,
+    executorSets: () => executorSets,
     change: () => handlers.get('tools/change')?.(),
     dispose: () => { for (const dispose of [...disposers].reverse()) dispose?.() },
   }
@@ -80,6 +84,26 @@ test('every global the allow list does not name is denied', () => {
   assert.equal(f.filters.length, 1)
   assert.equal(f.filters[0].allow, undefined)
   assert.deepEqual(f.filters[0].deny, ['mcp__codegraph__codegraph_explore', 'bash', 'glob'])
+})
+
+test('the native preset owns the executor and denies the reserved run_code transport', () => {
+  const f = fixture(ALLOWED)
+  assert.equal(f.executorSets(), 1)
+  assert.equal(f.guards.length, 1)
+  assert.equal(f.guards[0]({ name: 'read' }), undefined)
+  assert.equal(f.guards[0]({ name: 'mcp__chrome_devtools__navigate_page' }), undefined)
+  assert.match(f.guards[0]({ name: 'bash' }), /only permits its browser and file tool allow list/)
+  assert.match(f.guards[0]({ name: 'run_code' }), /only permits its browser and file tool allow list/)
+})
+
+test('the PTC variant leaves the executor to the PTC preset and admits run_code', () => {
+  const f = fixture(ALLOWED, { ptc: true })
+  assert.equal(f.guards.length, 1)
+  // The PTC executor owns the one executor slot in this scope.
+  assert.equal(f.executorSets(), 0)
+  assert.equal(f.guards[0]({ name: 'run_code' }), undefined)
+  assert.equal(f.guards[0]({ name: 'apply_patch' }), undefined)
+  assert.match(f.guards[0]({ name: 'bash' }), /only permits its browser and file tool allow list/)
 })
 
 test('the file tools are never part of the deny set', () => {
