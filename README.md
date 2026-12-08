@@ -4,7 +4,7 @@ Adds a separate system-prompt preset picker to DeepSeek Harness. Seven developme
 
 ## Compatibility
 
-Verified: DSH 0.2.2-rc.2 (source review, focused automated checks and Web acceptance with all 14 local plugins). Web checks covered Creator persona/PTC, Utility goal selection independent of Standard mode, and an empty research model-tool request without Playwright after cold restore. Desktop interaction and online model/provider accounts have not been tested.
+Verified: DSH 0.2.2-rc.2 (source review, focused automated checks and Web acceptance with all 14 local plugins). Web checks covered Creator persona/PTC, Utility goal selection independent of Standard mode, and an empty research model-tool request without a browser MCP server after cold restore. The research browser backend then moved from Playwright MCP to Chrome DevTools MCP; its allow list is covered by the automated regressions, while a live Chrome acceptance has not been run. Desktop interaction and online model/provider accounts have not been tested.
 
 ## Features
 
@@ -14,7 +14,7 @@ Verified: DSH 0.2.2-rc.2 (source review, focused automated checks and Web accept
 - Manage per-language requirement entries in Settings → 语言要求管理, then multi-select them per project beside the mode picker (new session) or in the conversation header. The selected text is injected as persistent context into every session of that project, subagents included, without changing the system prompt or waking an idle model; edits append the new version, unselecting deletes nothing, and a project with no selection injects nothing.
 - Ordinary forks own their goal selection. Subagents receive PTC guidance but no goal section.
 - The PTC default and maximum `run_code` timeout are one day. Inner tools keep their own deadlines.
-- `资料搜索` mode: a browser-only research session with exactly 22 Playwright browser tools. `browser_run_code_unsafe`, `browser_file_upload`, and `browser_drop` are excluded; every non-browser tool (bash, files, web search/fetch, subagents, PTC `run_code`, other MCP servers) is masked for that mode only. It reuses the profile's shared Playwright browser, hides the MCP resource section, non-browser MCP server descriptions, deployment file/GUI guidance, the generic harness identity line, and runtime/time context injections from its prompt (the research persona is the whole system prompt), and answers conclusion-first with links to the pages it actually opened. The profile must mount Playwright MCP; without it the mode has no tools rather than falling back to other capabilities.
+- `资料搜索` mode: a browser-only research session with exactly 22 Chrome DevTools browser tools (`mcp__chrome_devtools__*`). `evaluate_script` and `upload_file` are excluded and the profiling/debugging tools are not listed; every non-browser tool (bash, files, web search/fetch, subagents, PTC `run_code`, other MCP servers) is masked for that mode only. It reuses the profile's shared Chrome DevTools browser, hides the MCP resource section, non-browser MCP server descriptions, deployment file/GUI guidance, the generic harness identity line, and runtime/time context injections from its prompt (the research persona is the whole system prompt), and answers conclusion-first with links to the pages it actually opened. The profile must mount the Chrome DevTools MCP server; without it the mode has no tools rather than falling back to other capabilities.
 
 ## Install or update
 

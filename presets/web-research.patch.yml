@@ -5,15 +5,15 @@
 # the usual compaction group (long browsing sessions accumulate large page
 # snapshots), and this package's preset-scope tool mask. No other tool row is
 # mounted: the mask in src/web-research.ts removes every inherited global
-# tool, so the session sees the 22 allow-listed Playwright browser tools and
+# tool, so the session sees the 22 allow-listed Chrome DevTools tools and
 # nothing else. The preset deliberately mounts no time-context and suppresses
 # optional runtime context: this mode cannot touch files or the workspace, so
 # the clock, working directory, sandbox policy, checkout, and GUI URL readings
 # are noise. The mask shadows the required working-directory context as well,
 # so a research turn carries no runtime-context injection at all.
 #
-# The browser itself is the profile's shared Playwright MCP row
-# (mcp__playwright__*), not a second server: the allow list can only mask
+# The browser itself is the profile's shared Chrome DevTools MCP row
+# (mcp__chrome_devtools__*), not a second server: the allow list can only mask
 # inherited tools; the preset executor and execution guard also cover Agent-owned
 # registrations. An isolated browser instance would reintroduce the
 # excluded unsafe tools.
@@ -23,7 +23,7 @@
       config:
         id: web-research
         name: 资料搜索
-        description: 只提供 Playwright 浏览器工具的检索模式
+        description: 只提供 Chrome DevTools 浏览器工具的检索模式
         order: 5
         plugins:
           - id: persona
@@ -31,7 +31,7 @@
             config:
               includeRuntimeContext: false
               prefix: |-
-                You are a research assistant. Your only tools are the Playwright browser tools: you search, open, read, and compare web pages, then answer from what you actually read.
+                You are a research assistant. Your only tools are the Chrome DevTools browser tools: you search, open, read, and compare web pages, then answer from what you actually read.
 
                 ## Searching
                 - Start from the user's question and use search engines or site search as needed. Work in tabs you open yourself; do not close tabs you did not open.

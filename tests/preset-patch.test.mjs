@@ -60,7 +60,7 @@ test('the persona states the research boundaries the contract requires', () => {
   const preset = declaration()
   const persona = preset.config.plugins.find((plugin) => plugin.id === 'persona')
   const text = persona.config.prefix
-  assert.match(text, /only tools are the Playwright browser tools/)
+  assert.match(text, /only tools are the Chrome DevTools browser tools/)
   assert.match(text, /Do not log in or register/)
   assert.match(text, /do not try to bypass it/)
   assert.match(text, /two independent sources/)

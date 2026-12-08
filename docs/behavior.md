@@ -138,9 +138,13 @@
    (`src/web-research.ts`); it mounts no model-facing tool row of its own and
    no time-context row, so no clock reading is injected either.
    That row registers a tool restriction in the PRESET scope, which every
-   agent of the preset inherits: the allow list is exactly the 22 Playwright
-   browser tools (`mcp__playwright__browser_*` minus
-   `browser_run_code_unsafe`, `browser_file_upload`, and `browser_drop`).
+   agent of the preset inherits: the allow list is exactly the 22 Chrome
+   DevTools browser tools (`mcp__chrome_devtools__*` minus
+   `evaluate_script` and `upload_file`). Page script execution and local
+   uploads stay out, and the profiling/debugging tools (performance traces,
+   heap snapshots, screencast, logpoints, Lighthouse, CSS inspection) are not
+   listed either, so a research session can navigate, read, and interact but
+   cannot run model-authored code.
    Every inherited global capability — bash/PowerShell, files and search,
    PTC `run_code`, web search/fetch, subagent/workflow, skills, goals, todo,
    present, plugin manager, MCP resource helpers, codegraph,
@@ -152,8 +156,9 @@
    including Agent-owned tools registered after the preset mounts. Native code
    still owns execution, approval, scheduling, cancellation and results. Scope
    rebind on preset switching selects/restores the corresponding executor and
-   guard without changing the Agent-owned registrations. Because the profile's Playwright MCP row can
-   register after the bundle patch, the mask recomputes on `tools/change`:
+   guard without changing the Agent-owned registrations. Because the
+   profile's Chrome DevTools MCP row can register after the bundle patch, the
+   mask recomputes on `tools/change`:
    before any browser tool exists it denies every global tool instead of
    leaving the catalog open, then switches to the allow list once the browser
    appears. A new upstream browser tool stays hidden until it is added to the
@@ -168,8 +173,8 @@
    developer orientation), since a browser-research session never edits files
    or extends DSH. It also shadows `harness:identity`, the generic "You are an
    AI agent powered by DeepSeek Harness" opener, so the research persona is the
-   mode's whole system prompt. The Playwright server's own instructions stay
-   visible, and other modes keep every section unchanged.
+   mode's whole system prompt. The Chrome DevTools server's own instructions
+   stay visible, and other modes keep every section unchanged.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
    GUI URL), and the mask shadows the one required entry
@@ -178,7 +183,7 @@
    time-context message; other modes keep both. Switching into the mode clears
    an earlier retained snapshot through the harness's own "context cleared"
    update.
-   The browser is the shared profile-level Playwright server: same Chrome
+   The browser is the shared profile-level Chrome DevTools server: same Chrome
    profile, tabs, and login state as other sessions, no second browser and no
    plugin-owned persistence. The persona fixes the research contract —
    search interaction only; no login/registration, non-search form
@@ -186,8 +191,9 @@
    login walls, paywalls, or CAPTCHAs, switch sources and say what was
    unavailable; answers are conclusion-first with links to pages actually
    opened and a source list, cross-checking key facts where feasible. A
-   profile without Playwright MCP leaves the mode with no tools (never a
-   fallback to other capabilities); its README documents that dependency.
+   profile without the Chrome DevTools MCP row leaves the mode with no tools
+   (never a fallback to other capabilities); its README documents that
+   dependency.
 8. **Project language requirements (context injection)** — a third, independent
    dimension beside goals and presets. The user's per-language requirements move
    out of hand-maintained `AGENTS.md` files into a plugin-managed checklist:
@@ -296,7 +302,7 @@ pnpm check
 node tools/verify-template.mjs /absolute/path/to/deepseek-harness
 ```
 
-The latest compatibility check targeted DSH `0.2.2-rc.2` with source review, focused contracts, Host/Client type checks and real Web acceptance with all 14 local plugins. Web acceptance covered Creator persona/PTC (`run_code` declared; `interrupt_agent` absent), Utility selected while native mode remained Standard, and the final research adapter request having no tools without Playwright after cold restore, with native and legacy MCP entries coexisting. Desktop interaction and online model/provider accounts remain untested. Use the matching release checkout rather than assuming newer master has the same preset. The verifier compares conditional expressions as data and checks the native PTC executor row as well as the remaining Creator rows.
+The latest compatibility check targeted DSH `0.2.2-rc.2` with source review, focused contracts, Host/Client type checks and real Web acceptance with all 14 local plugins. Web acceptance covered Creator persona/PTC (`run_code` declared; `interrupt_agent` absent), Utility selected while native mode remained Standard, and the final research adapter request having no tools without a browser MCP server after cold restore, with native and legacy MCP entries coexisting. The research browser backend has since moved from Playwright MCP to Chrome DevTools MCP (`mcp__chrome_devtools__*`); the automated regressions cover the new allow list, while that Web acceptance was not repeated against Chrome. Desktop interaction and online model/provider accounts remain untested. Use the matching release checkout rather than assuming newer master has the same preset. The verifier compares conditional expressions as data and checks the native PTC executor row as well as the remaining Creator rows.
 
 The default mode for a profile is configured by `agent-preset-registry`; `defaultGoal` in this plugin's bundle patch sets the independent goal default. Installation and updates use the [README](../README.md).
 
