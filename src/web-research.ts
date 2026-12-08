@@ -53,7 +53,8 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
-import type { ToolDefinition, ToolExecutor, ToolGuard, ToolModelInput } from '@deepseek-ai/dsh-tools'
+import type { AssembleContext, PromptPresentation } from '@deepseek-ai/dsh-system-prompt'
+import type { ToolDefinition, ToolExecutor, ToolGuard, ToolModelInput, ToolsService } from '@deepseek-ai/dsh-tools'
 
 /** Cordis plugin name; distinct from the preset row id that mounts it. */
 export const name = 'mode-mod-web-research'
@@ -160,6 +161,55 @@ export const EXCLUDED_TOOLS: readonly string[] = [
   'upload_file',
 ].map((tool) => BROWSER_TOOL_PREFIX + tool)
 
+// A quick reference, not an execution allow list. Show only the common arguments
+// for the installed Chrome MCP and native file tools; don't advertise browser file output.
+const RESEARCH_PTC_BINDINGS = [
+  [BROWSER_TOOL_PREFIX + 'list_pages', '', 'BrowserResult'],
+  [BROWSER_TOOL_PREFIX + 'new_page', 'url: string; timeout?: number', 'BrowserResult'],
+  [BROWSER_TOOL_PREFIX + 'select_page', '', 'BrowserResult'],
+  [BROWSER_TOOL_PREFIX + 'navigate_page', 'type: "url"; url: string; timeout?: number', 'BrowserResult'],
+  [BROWSER_TOOL_PREFIX + 'evaluate_script', 'function: string', 'BrowserResult'],
+  [BROWSER_TOOL_PREFIX + 'take_snapshot', '', 'BrowserResult'],
+  ['write', 'file_path: string; content: string', '{ path: string }'],
+  ['read', 'file_path: string; offset?: number; limit?: number', '{ lines: { text: string }[] }'],
+] as const
+
+// Chrome versions/configurations differ on whether calls use the selected tab
+// or require an explicit pageId. Copy that field's presence and optionality.
+function pageIdField(parameters: ToolDefinition['parameters']): string {
+  const { properties, required } = parameters
+  if (typeof properties !== 'object' || properties === null || !Object.hasOwn(properties, 'pageId')) return ''
+  return Array.isArray(required) && required.includes('pageId') ? 'pageId: number' : 'pageId?: number'
+}
+
+const SDK_SECTION = 'tools:sdk'
+
+function compactResearchSdk(definitions: readonly ToolDefinition[]): string {
+  const available = new Map(definitions.map(tool => [tool.name, tool]))
+  const bindings = RESEARCH_PTC_BINDINGS.flatMap(([name, fields, result]) => {
+    const tool = available.get(name)
+    if (tool === undefined) return []
+    const pageId = result === 'BrowserResult' ? pageIdField(tool.parameters) : ''
+    const args = [fields, pageId].filter(Boolean).join('; ')
+    return ['  ' + name + ': (args: {' + (args ? ' ' + args + ' ' : '') + '}) => Promise<' + result + '>']
+  })
+  if (bindings.length === 0) return ''
+  const hasBrowser = RESEARCH_PTC_BINDINGS.some(([name, , result]) => result === 'BrowserResult' && available.has(name))
+  return [
+    'Common bindings inside run_code (TypeScript reference, not executable code):',
+    '```ts',
+    ...(hasBrowser ? ['type BrowserResult = { content: { type: string; text?: string }[] }'] : []),
+    'declare const tools: {',
+    ...bindings,
+    '}',
+    '```',
+    ...(hasBrowser ? ['Get pageId from list_pages or new_page when a tool requires it.'] : []),
+    ...(available.has(BROWSER_TOOL_PREFIX + 'evaluate_script') ? [
+      'Return a JSON-serializable value from the inline page function. In run_code, find the text block in the returned content and JSON.parse the payload inside its fenced json block (not the whole MCP response). Keep the parsed data in the program.',
+    ] : []),
+  ].join('\n')
+}
+
 /** One model-facing tool definition, as much as the mask needs. */
 interface ToolSummary { name: string }
 
@@ -167,7 +217,7 @@ interface ToolSummary { name: string }
 interface ToolFilter { allow?: string[]; deny?: string[] }
 
 /** The subset of the host tool registry used here. */
-interface ToolRegistry {
+interface ToolRegistry extends Pick<ToolsService, 'definitions'> {
   setExecutor(executor: ToolExecutor): () => void
   guard(guard: ToolGuard): () => void
   /** Model-facing global tool schemas (the deployment view, not an agent view). */
@@ -196,6 +246,8 @@ interface WebResearchContext {
   tools: ToolRegistry
   systemPrompt: PromptRegistry
   on(name: 'tools/change', listener: () => void): () => void
+  on(name: 'system-prompt/assemble', listener: (assembly: PromptPresentation,
+    context: AssembleContext, next: () => Promise<PromptPresentation>) => Promise<PromptPresentation>): () => void
   effect(execute: () => () => void, label: string): unknown
 }
 
@@ -322,8 +374,19 @@ export function apply(ctx: WebResearchContext, config: Config = {}): void {
 
   sync()
   const offChange = ctx.on('tools/change', sync)
+  // Only this preset's PTC assemblies run the scoped waterfall. Replace the
+  // executor-owned section in place, without a same-scope registration or a
+  // lingering Agent shadow when it recomposes into another preset.
+  const offSdk = ptc ? ctx.on('system-prompt/assemble', async (_assembly, { scope, toolSet }, next) => {
+    const assembly = await next()
+    if (disposed || !assembly.sections.some(section => section.name === SDK_SECTION && section.text !== '')) return assembly
+    const text = compactResearchSdk(ctx.tools.definitions(scope, toolSet))
+    return { ...assembly, sections: assembly.sections.map(section =>
+      section.name === SDK_SECTION ? { ...section, text, interpolate: false } : section) }
+  }) : undefined
   ctx.effect(() => () => {
     disposed = true
+    offSdk?.()
     offChange?.()
     releaseExecutor()
     releaseGuard()

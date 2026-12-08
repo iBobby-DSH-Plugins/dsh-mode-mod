@@ -5,6 +5,7 @@ import { createScope, bindScopeParent } from '@deepseek-ai/dsh-scope'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as PtcExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
 import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import * as Research from '../lib/web-research.js'
 
@@ -31,24 +32,90 @@ async function setup() {
   const standard = await mint({ id: 'standard' })
   const research = await mint({ id: 'web-research' })
   await research.scope.ctx.plugin(Research)
-  const names = async agent => {
+  const assemble = async agent => {
     const signal = new AbortController().signal
     const toolSet = await ctx.tools.resolve({ agent, modelSelection: { provider: 'fixture', model: 'model' }, signal })
-    try {
-      const assembly = await ctx.systemPrompt.assemble({ scope: agent, toolSet, signal })
-      // Same assembled schemas supplied at the Agent request boundary; capture
-      // the actual options arriving at LlmAdapter.stream, not raw registry.schemas.
-      for await (const _ of ctx.llm.stream({ provider: 'fixture', model: 'model', messages: [], tools: assembly.tools, signal })) { /* consume */ }
-      return (captured.at(-1).tools ?? []).map(tool => tool.name)
-    } finally { toolSet.dispose() }
+    try { return await ctx.systemPrompt.assemble({ scope: agent, toolSet, signal }) }
+    finally { toolSet.dispose() }
+  }
+  const names = async agent => {
+    const { tools } = await assemble(agent)
+    // Same assembled schemas supplied at the Agent request boundary; capture
+    // the actual options arriving at LlmAdapter.stream, not raw registry.schemas.
+    const signal = new AbortController().signal
+    for await (const _ of ctx.llm.stream({ provider: 'fixture', model: 'model', messages: [], tools, signal })) { /* consume */ }
+    return (captured.at(-1).tools ?? []).map(tool => tool.name)
   }
   const tool = (name, body = () => name) => ({
     name, description: name, parameters: { type: 'object', properties: {} },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     execute: async () => body(),
   })
-  return { ctx, standard, research, mint, names, tool, captured }
+  return { ctx, standard, research, mint, assemble, names, tool, captured }
 }
+
+const sdk = assembly => assembly.sections.find(section => section.name === 'tools:sdk')?.text
+
+test('the compact research SDK replaces only the PTC research prompt and follows the resolved tool set', async () => {
+  const h = await setup()
+  try {
+    // Real PTC executor and prompt assembler; no program is run in this test.
+    h.ctx.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
+    const ordinaryPtc = await h.mint({ id: 'ptc' })
+    const researchPtc = await h.mint({ id: 'web-research-ptc' })
+    for (const preset of [ordinaryPtc, researchPtc]) await preset.scope.ctx.plugin(PtcExecutor)
+    const mask = await researchPtc.scope.ctx.plugin(Research, { ptc: true })
+    const agent = await h.mint({ id: 'research-agent' }, researchPtc.key)
+    const other = await h.mint({ id: 'other-agent' }, ordinaryPtc.key)
+    h.ctx.tools.register(h.tool('read'))
+    h.ctx.tools.register(h.tool('write'))
+    assert.doesNotMatch(sdk(await h.assemble(agent.key)), /chrome_devtools/)
+
+    // Simulate the browser connecting and exposing the registered tool set.
+    for (const name of Research.ALLOWED_TOOLS.filter(name => !['read', 'write'].includes(name))) {
+      const tool = h.tool(name)
+      const evaluate = name.endsWith('__evaluate_script')
+      if (evaluate || name.endsWith('__take_snapshot')) {
+        tool.parameters = {
+          type: 'object', properties: { pageId: { type: 'number' } }, ...(evaluate ? { required: ['pageId'] } : {}),
+        }
+      }
+      h.ctx.tools.register(tool, evaluate ? { when: ({ agent }) => agent.id !== 'research-without-script' } : undefined)
+    }
+    h.ctx.tools.register(h.tool('bash'))
+    agent.scope.ctx.tools.register(h.tool('subagent'))
+    const restricted = await h.mint({ id: 'research-without-script' }, researchPtc.key)
+    assert.doesNotMatch(sdk(await h.assemble(restricted.key)), /evaluate_script/)
+
+    const compact = await h.assemble(agent.key)
+    assert.deepEqual(compact.tools.map(tool => tool.name), ['run_code'])
+    assert.equal(compact.sections.filter(section => section.name === 'tools:sdk').length, 1)
+    assert.match(compact.sections.find(section => section.name === 'tools:ptc-only').text, /only tool you can call directly/)
+    assert.match(sdk(compact), /evaluate_script: .*function: string; pageId: number/)
+    assert.match(sdk(compact), /take_snapshot: .*pageId\?: number/)
+    assert.doesNotMatch(sdk(compact), /navigate_page: .*pageId/)
+    assert.match(sdk(compact), /write: .*file_path: string; content: string/)
+    assert.match(sdk(compact), /fenced json block/)
+    assert.equal([...sdk(compact).matchAll(/^  \w+: \(args:/gm)].length, 8)
+    assert.doesNotMatch(sdk(compact), /subagent|bash|take_screenshot|apply_patch/)
+
+    const full = sdk(await h.assemble(other.key))
+    assert.match(full, /take_screenshot/)
+    assert.match(full, /bash:/)
+    assert.ok(sdk(compact).length < full.length / 2)
+    agent.binding.rebind(h.research.key)
+    const native = await h.assemble(agent.key)
+    assert.equal(sdk(native), undefined)
+    assert.deepEqual(native.tools.map(tool => tool.name).sort(), [...Research.ALLOWED_TOOLS].sort())
+    agent.binding.rebind(ordinaryPtc.key)
+    assert.match(sdk(await h.assemble(agent.key)), /subagent:/)
+    assert.match(sdk(await h.assemble(agent.key)), /take_screenshot/)
+    agent.binding.rebind(researchPtc.key)
+    assert.equal(sdk(await h.assemble(agent.key)), sdk(compact))
+    await mask.dispose()
+    assert.match(sdk(await h.assemble(agent.key)), /take_screenshot/)
+  } finally { await h.ctx.fiber.dispose() }
+})
 
 test('rc.2 final model tools stay inside the browser-plus-file allow list for initial research, recompose, nested and late owned tools', async () => {
   const h = await setup()

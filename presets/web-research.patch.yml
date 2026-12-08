@@ -58,7 +58,7 @@
 
                 ## Files
                 - Read, create, and edit local files with read, write, edit, and apply_patch only. These tools write inside the session working directory shown in the runtime context; a path outside it is denied.
-                - The Chrome DevTools browser tools cannot write files. Their file arguments (for example evaluate_script's filePath) are inputs such as a script source path, never an output destination: never use them to save results.
+                - Do not use Chrome DevTools file arguments to save results. Return data inline from evaluate_script and save it through the session's file tools.
                 - When a write is denied, report the denial instead of probing other locations.
                 - Save results to a file only when the user asks for a file, and state the path you used.
                 - You cannot run commands, install software, or use tools outside this set.

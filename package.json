@@ -62,6 +62,7 @@
     "tsdown": "0.22.14",
     "typescript": "5.9.3",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-tool-executor-ptc": "0.2.2-rc.2",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.2",
     "@deepseek-ai/dsh-scope": "0.2.2-rc.2",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.2",

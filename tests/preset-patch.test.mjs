@@ -97,10 +97,9 @@ test('the persona states the research boundaries the contract requires', () => {
   assert.match(text, /do not try to bypass it/)
   assert.match(text, /two independent sources/)
   assert.match(text, /Start with the conclusion/)
-  // The file channel is explicit: browser tools cannot write, and a denied
-  // write is reported instead of probed elsewhere.
-  assert.match(text, /Chrome DevTools browser tools cannot write files/)
-  assert.match(text, /evaluate_script's filePath/)
+  // A browser file argument is not the mode's save channel.
+  assert.match(text, /Do not use Chrome DevTools file arguments to save results/)
+  assert.match(text, /Return data inline from evaluate_script/)
   assert.match(text, /report the denial instead of probing other locations/)
   assert.match(text, /cannot run commands, install software/)
   assert.equal(native.config.complete, undefined, 'complete mode would suppress the tool guidance as well')
