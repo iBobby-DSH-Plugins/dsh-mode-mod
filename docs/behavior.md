@@ -199,20 +199,18 @@
    AI agent powered by DeepSeek Harness" opener, so the research persona is the
    mode's whole system prompt. The Chrome DevTools server's own instructions
    stay visible, and other modes keep every section unchanged.
-   Known limitation: sections a plugin registers on the **agent** scope cannot
-   be shadowed from a preset scope, because the nearest scope wins and
-   registering the same name in that scope is a duplicate error. The
-   `dsh-subagent` plugin registers its `dsh-subagent:profiles` catalog on every
-   top-level agent, so that text still reaches a research turn even though the
-   mode hides the subagent tools. Fixing it belongs to the section owner (for
-   example, publish the catalog as an optional context entry so
-   `includeRuntimeContext: false` suppresses it in bulk) or to a host-level
-   scoped-section suppression; the mode mask cannot remove it. The same reach
-   limit applies to agent-owned tools: a preset restriction cannot name them,
-   so those registrations stay visible to the PTC SDK (the tool executor's
-   `describe()` hides them only in native mode). The execution guard still
-   denies them, so they remain uncallable; hiding them from the SDK needs the
-   owning plugin to stop attaching them for this preset.
+   Prompt text a plugin registers on the **agent** scope cannot be shadowed
+   from a preset scope: the nearest scope wins, and re-registering the same
+   name in that scope is a duplicate error. `dsh-subagent` therefore publishes
+   its named-profile catalog as an optional context entry
+   (`dsh-subagent:profiles`), not a section, so `includeRuntimeContext: false`
+   suppresses it in bulk here. The mode mask still cannot remove an agent-scope
+   section; a host-level scoped suppression would be the general fix. The same
+   reach limit applies to agent-owned tools: a preset restriction cannot name
+   them, so those registrations stay visible to the PTC SDK (the tool
+   executor's `describe()` hides them only in native mode). The execution
+   guard still denies them, so they remain uncallable; hiding them from the SDK
+   needs the owning plugin to stop attaching them for this preset.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
    GUI URL); the required `working-directory:current` entry stays visible
