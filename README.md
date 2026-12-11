@@ -19,7 +19,7 @@ Verified: DSH 0.2.2-rc.2 (source review, focused automated checks and Web accept
 
 ## Install or update
 
-Clone this fork (`iBobbyTS/dsh-mode-mod`) and install the checkout into the profile you use:
+Clone this fork (`iBobby-DSH-Plugins/dsh-mode-mod`) and install the checkout into the profile you use:
 
 ```sh
 dsh plugin --profile web add link:/absolute/path/to/dsh-mode-mod
