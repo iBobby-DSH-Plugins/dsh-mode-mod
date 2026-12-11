@@ -4,8 +4,9 @@
 # The host half (src/index.ts) injects the seven development-goal
 # system-prompt texts as one scoped prompt section per top-level agent
 # (session > project > global tier resolution; global tier = defaultGoal
-# below), injects the run_code guidance on PTC-presenting agents, and serves
-# the /api/mode-mod/* routes; the browser half (./client) seats the goal
+# below), injects the run_code guidance on PTC-presenting agents and the
+# communication-style section on the built-in coding modes, and serves the
+# /api/mode-mod/* routes; the browser half (./client) seats the goal
 # picker and project-default action beside the preset (mode) picker. The
 # Creator-mode preset-cordis override lives in the second layer,
 # presets/creator-cordis.patch.yml, and the browser-plus-file 资料搜索 preset in

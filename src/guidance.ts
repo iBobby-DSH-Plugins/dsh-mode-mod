@@ -1,9 +1,12 @@
 /**
- * Model-facing tool guidance. The PTC section is a system-prompt section the host half
- * (src/index.ts) injects on every agent whose live composition presents PTC,
- * placed right after the tools SDK bindings. Presets ptc and cordis carry the
- * generic run_code argument reminder; the research PTC preset carries a short
- * data-writing recipe instead.
+ * Model-facing prompt guidance. The PTC section is a system-prompt section the host
+ * half (src/index.ts) injects on every agent whose live composition presents
+ * PTC, placed right after the tools SDK bindings. Presets ptc and cordis carry
+ * the generic run_code argument reminder; the research PTC preset carries a
+ * short data-writing recipe instead. The communication section is the
+ * Communication style paragraph, injected on each top-level agent whose live
+ * composition is a built-in coding preset (standard, ptc, cordis) right after
+ * the goal section.
  *
  * It reminds the model that the run_code tool's own `description` argument is
  * required on every run_code call: nested tool calls inside the program carry
@@ -30,6 +33,33 @@ export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its 
   + 'an omitted top-level `description` rejects the whole call before the program runs. '
   + 'Set timeouts only on individual tool calls inside run_code; omit run_code.timeoutMs '
   + 'so the configured outer default applies. Inner-tool deadlines and user cancellation still apply.'
+
+/**
+ * Built-in coding presets that carry the communication-style section: the
+ * shipped standard and ptc presets and Creator (cordis). The minimal preset is
+ * a complete persona (its assembly keeps only the persona prefix) and the
+ * research presets have their own whole persona, so neither is listed.
+ */
+export const COMMUNICATION_PRESETS: ReadonlySet<string> = new Set(['standard', 'ptc', 'cordis'])
+
+/**
+ * Communication style for the built-in coding modes, one section right after
+ * the goal section (so after the persona suffix) of each top-level agent.
+ */
+export const COMMUNICATION_TEXT = [
+  '## Communication',
+  '',
+  'Use direct, natural, and precise language. Avoid repetition, filler, unnecessary contrasts, and excessive qualifications. Omit irrelevant information and treat what the user can reasonably infer from the task, context, established rules, and normal expectations as implicit, including routine compliance and expected non-actions. Explicitly report material deviations from those expectations and information necessary to understand, evaluate, verify, or act on the result. Minimize cognitive load without sacrificing technical precision, necessary detail, or work quality.',
+].join('\n')
+
+/**
+ * The communication-style text for one preset.
+ * @param preset - the agent's composed preset id.
+ * @returns the text for a built-in coding preset, or empty text.
+ */
+export function communicationPromptFor(preset: string | undefined): string {
+  return preset !== undefined && COMMUNICATION_PRESETS.has(preset) ? COMMUNICATION_TEXT : ''
+}
 
 /**
  * Preset ids whose sessions are the browser/file research modes. Both are

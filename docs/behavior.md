@@ -128,10 +128,21 @@
    tool schemas and PTC SDK bindings use the replacement in place; no
    separate goal-call prompt is injected. Parameters, execution, tool masks
    (including 资料搜索), and the goal prompt picker are unchanged.
-6. **Creator mode** — the former `dsh-creator-source-context` override of
+6. **Communication style, host-injected** (`src/guidance.ts`) — the
+   `## Communication` paragraph as one system-prompt section
+   (`mode-mod:communication`) registered through each TOP-LEVEL agent's own
+   context right after the goal section (so after the persona suffix), rendered
+   only while the live composition is one of the built-in coding presets:
+   `standard`, `ptc`, and `cordis`. It follows preset switches the same way
+   the guidance does: on any other preset it renders empty text and the
+   renderer leaves it out. Minimal is a complete persona (its assembly keeps
+   only the persona prefix), so it cannot carry the section and is not listed;
+   the research presets keep their whole research persona, and subagents
+   receive neither this section nor the goal.
+7. **Creator mode** — the former `dsh-creator-source-context` override of
    `preset-cordis`: the source-reference persona suffix and PTC tool
    presentation. `tools/verify-template.mjs` compares the overlay with the selected checkout; the repository development instructions own its allowed differences.
-7. **资料搜索 mode (browser plus file research)** — `presets/web-research.patch.yml`
+8. **资料搜索 mode (browser plus file research)** — `presets/web-research.patch.yml`
    inserts `preset-web-research` (id `web-research`, order 5, display name
    资料搜索). The preset mounts a research persona, the standard compaction
    group, the file tool row, and this package's `web-research-toolset` row
@@ -239,7 +250,7 @@
    opened and a source list, cross-checking key facts where feasible. A
    profile without the Chrome DevTools MCP row has no browser tools; its
    preset-owned file tools are still available, with no capability fallback.
-8. **Project language requirements (context injection)** — a third, independent
+9. **Project language requirements (context injection)** — a third, independent
    dimension beside goals and presets. The user's per-language requirements move
    out of hand-maintained `AGENTS.md` files into a plugin-managed checklist:
    - **Entries** are global

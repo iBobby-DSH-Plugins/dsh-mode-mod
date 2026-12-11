@@ -420,8 +420,8 @@ test('a new session receives every selected entry as persistent user context, wi
   // The injection is durable pending work (no wake), not a prompt section.
   assert.equal(live.state.inbox.nextStep.length, 2)
   assert.equal(live.state.status, 'idle')
-  // Only the two pre-existing sections exist; nothing language-shaped was added.
-  assert.deepEqual([...live.sections.keys()].sort(), ['mode-mod:goal', 'mode-mod:ptc-guidance'])
+  // Only the three pre-existing sections exist; nothing language-shaped was added.
+  assert.deepEqual([...live.sections.keys()].sort(), ['mode-mod:communication', 'mode-mod:goal', 'mode-mod:ptc-guidance'])
   for (const section of live.sections.values()) {
     assert.equal(/Rust|Python|language requirement/.test(section.text()), false)
   }
@@ -796,8 +796,9 @@ test('a subagent receives the project selection even though it owns no goal', as
 
   assert.equal(subagent.sent.length, 1)
   assert.equal(subagent.sent[0].message.source.entryId, ENTRY_A)
-  // The goal section remains top-level only.
+  // The goal and communication sections remain top-level only.
   assert.equal(subagent.sections.has('mode-mod:goal'), false)
+  assert.equal(subagent.sections.has('mode-mod:communication'), false)
   assert.equal(subagent.sections.has('mode-mod:ptc-guidance'), true)
 })
 

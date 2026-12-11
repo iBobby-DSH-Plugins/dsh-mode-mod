@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { after } from 'node:test'
 import { apply } from '../lib/index.js'
+import { COMMUNICATION_TEXT } from '../lib/guidance.js'
 
 const SESSION = 'session-11111111-2222-3333-4444-555555555555'
 const FORK = 'session-66666666-7777-8888-9999-aaaaaaaaaaaa'
@@ -149,7 +150,7 @@ test('the first assembly pins the inherited default; a later project change neve
   assert.deepEqual(sessionValues(h), { [SESSION]: 'host-extension', [SUBAGENT]: 'research' })
 })
 
-test('a seeded fork owns a goal; a subagent session only carries the guidance', async () => {
+test('a seeded fork owns a goal and the communication section; a subagent session only carries the guidance', async () => {
   const h = home()
   projectStore(h, { '/repo': 'software' })
   const fork = agentFor(FORK, { cwd: '/repo', parentSession: SESSION, isSeeded: true, delegationDepth: 0 })
@@ -159,7 +160,9 @@ test('a seeded fork owns a goal; a subagent session only carries the guidance', 
   plugin.handlers.get('agent/created')({ agent: subagent.agent })
   await settle()
   assert.match(fork.sections.get('mode-mod:goal').text(), /# Long-Lived Applications and Business Software/)
+  assert.equal(fork.sections.get('mode-mod:communication').text(), COMMUNICATION_TEXT)
   assert.equal(subagent.sections.has('mode-mod:goal'), false)
+  assert.equal(subagent.sections.has('mode-mod:communication'), false)
   assert.equal(subagent.sections.has('mode-mod:ptc-guidance'), true)
 })
 

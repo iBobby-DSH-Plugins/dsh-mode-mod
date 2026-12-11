@@ -41,6 +41,13 @@ import { errorDetails } from './errors.js'
  * per agent — for every agent, subagents included, whose live composition
  * presents PTC (presets ptc and cordis) — instead of riding preset trees.
  *
+ * The communication-style section (src/guidance.js) is likewise a per-agent
+ * prompt section, for TOP-LEVEL agents only, whose live composition is one of
+ * the built-in coding presets (standard, ptc, cordis): it sits right after the
+ * goal section — so after the persona suffix — renders empty text (which the
+ * renderer leaves out) on every other preset, and follows preset switches the
+ * same way.
+ *
  * Agents that already exist when this plugin loads (a hot reload, or a load
  * after sessions were resumed) are reconciled through the live agent
  * registry: their "agent/created" has already fired and will not repeat, so
@@ -82,7 +89,7 @@ import { errorDetails } from './errors.js'
 
 import { randomUUID } from 'node:crypto'
 import { GOALS, loadGoalTexts, renderGoalSection } from './presets.js'
-import { installGoalDescription, ptcGuidanceFor } from './guidance.js'
+import { communicationPromptFor, installGoalDescription, ptcGuidanceFor } from './guidance.js'
 import type { LanguageDocument, LanguageEntry, LanguageProjectStore } from './protocol.js'
 import {
   clearLanguageSelections, clearProjectValues, createCustomPrompt, createLanguageEntry, deleteCustomPrompt,
@@ -659,6 +666,19 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
             return rendered.text
           },
         }, 'mode-mod: goal section')
+        // Same anchor as the goal section, one slot further: the
+        // communication style closes the prompt. The text follows the live
+        // composed preset, so a switch into or out of a built-in coding mode
+        // reaches the next assembly through this same section; elsewhere it
+        // renders '' and renderPrompt leaves it out.
+        sectionFor(agent, prompt, {
+          name: 'mode-mod:communication',
+          order: prompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 2,
+          text: (context) => {
+            const target = context?.agent ?? agent
+            return communicationPromptFor(target.ctx.get('agentPresets')?.composedPreset(target.ctx))
+          },
+        }, 'mode-mod: communication section')
       }
       sectionFor(agent, prompt, {
         name: 'mode-mod:ptc-guidance',
