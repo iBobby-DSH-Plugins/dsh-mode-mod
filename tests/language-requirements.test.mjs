@@ -45,8 +45,8 @@ function projectsFile(h) {
   return join(h, 'plugin/data/mode-mod/project-language-requirements.json')
 }
 
-function entryRow(id, title, prompt, version = 1) {
-  return { id, title, prompt, version, createdAt: 0, updatedAt: 0 }
+function entryRow(id, title, prompt) {
+  return { id, title, prompt, deliveryId: id, createdAt: 0, updatedAt: 0 }
 }
 
 /** Seed both stores directly (fixtures that predate a plugin instance). */
@@ -234,14 +234,14 @@ function setStatus(plugin, fixture, status) {
 }
 
 function keysOf(sent) {
-  return sent.map(({ message }) => message.source.entryId + ':' + message.source.entryVersion)
+  return sent.map(({ message }) => message.source.entryId)
 }
 
 /* ------------------------------------------------------------------ */
 /* REQ-001: global entries                                             */
 /* ------------------------------------------------------------------ */
 
-test('entries are created, versioned, listed, and deleted through the store', async () => {
+test('entries are created, updated, listed, and deleted through the store', async () => {
   const h = home()
   const plugin = host()
   await settle()
@@ -251,24 +251,24 @@ test('entries are created, versioned, listed, and deleted through the store', as
   assert.equal(created.body.entries.length, 1)
   const id = created.body.entries[0].id
   assert.match(id, /^lang-[0-9a-f]{12}$/)
-  assert.equal(created.body.entries[0].version, 1)
+  assert.ok(!('version' in created.body.entries[0]) && !('deliveryId' in created.body.entries[0]))
   assert.equal(created.body.entries[0].title, 'Rust')
   assert.equal(readJson(entriesFile(h)).entries[0].id, id)
 
-  // A title-only save does not advance the body version.
+  // A title-only save does not advance the delivery ID.
   const renamed = await updateEntry(plugin, id, { title: 'Rust (stable)' })
   assert.equal(renamed.status, 200)
-  assert.equal(renamed.body.entries[0].version, 1)
+  assert.ok(!('version' in renamed.body.entries[0]) && !('deliveryId' in renamed.body.entries[0]))
 
   // An actual body change advances it.
   const edited = await updateEntry(plugin, id, { prompt: '# Rust\n\nNo unwrap in library code.' })
   assert.equal(edited.status, 200)
-  assert.equal(edited.body.entries[0].version, 2)
+  assert.ok(!('version' in edited.body.entries[0]) && !('deliveryId' in edited.body.entries[0]))
 
   // A save that normalizes to the same body changes nothing.
   const unchanged = await updateEntry(plugin, id, { prompt: '  # Rust\n\nNo unwrap in library code.\n' })
   assert.equal(unchanged.status, 200)
-  assert.equal(unchanged.body.entries[0].version, 2)
+  assert.ok(!('version' in unchanged.body.entries[0]) && !('deliveryId' in unchanged.body.entries[0]))
 
   // Validation and missing ids map to 4xx.
   assert.equal((await updateEntry(plugin, id, { title: 'x'.repeat(81) })).status, 400)
@@ -373,7 +373,7 @@ for (const origin of ['session', 'subagent']) {
       assert.equal(live.sent.length, 0)
       releaseHydration()
       await creation
-      assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1', ENTRY_B + ':1'])
+      assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_B])
       assert.ok(live.sent.every(({ target, wakeup }) => target === 'next-step' && wakeup === false))
 
       // The Host releases waking input only after creation, then claims all
@@ -404,14 +404,14 @@ test('a new session receives every selected entry as persistent user context, wi
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
 
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1', ENTRY_B + ':1'])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_B])
   for (const { message, target, wakeup } of live.sent) {
     assert.equal(target, 'next-step')
     assert.equal(wakeup, false)
     assert.equal(message.role, 'user')
     assert.match(message.id, UUID)
     assert.equal(message.source.kind, SOURCE_KIND)
-    assert.equal(message.source.entryVersion, 1)
+    assert.equal(message.source.deliveryId, message.source.entryId)
     assert.equal(message.content[0].type, 'text')
   }
   assert.notEqual(live.sent[0].message.id, live.sent[1].message.id)
@@ -519,7 +519,7 @@ test('delivery is suppressed by history, by pending input, or by an unresolved c
   await select(plugin, LIVE, [ENTRY_A])
   await settle()
   assert.equal(live.sent.length, 1)
-  // Exactly one committed copy for this (entryId, version).
+  // Exactly one committed copy for this (entryId, deliveryId).
   const committed = live.state.history.filter((event) => event.type === 'user/message'
     && event.data.source.kind === SOURCE_KIND
     && event.data.source.entryId === ENTRY_A)
@@ -547,7 +547,7 @@ test('a claim that never lands is released at turn end and self-heals once', asy
   setStatus(plugin, live, 'idle')
   await settle()
   assert.equal(live.sent.length, 2)
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1', ENTRY_A + ':1'])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_A])
   assert.equal(live.state.history.length, 0)
 })
 
@@ -602,24 +602,24 @@ for (const trigger of ['re-select', 'body edit']) {
     } else {
       const edited = await updateEntry(next, ENTRY_A, { prompt: 'Updated Rust rules' })
       assert.equal(edited.status, 200)
-      assert.equal(edited.body.entries[0].version, 2)
+      assert.ok(!('version' in edited.body.entries[0]) && !('deliveryId' in edited.body.entries[0]))
     }
     await settle()
     assert.equal(live.sent.length, 1, 'every delivery trigger must defer until the unknown claim settles')
     assert.equal(live.state.inbox.nextStep.length, 0)
 
     // The original preparation completes, then the next idle transition can
-    // reconcile from history and deliver only a genuinely missing new version.
+    // reconcile from history and deliver only a genuinely missing changed text.
     admit(next, live, first)
     setStatus(next, live, 'idle')
     await settle()
     assert.deepEqual(keysOf(live.sent), trigger === 're-select'
-      ? [ENTRY_A + ':1'] : [ENTRY_A + ':1', ENTRY_A + ':2'])
+      ? [ENTRY_A] : [ENTRY_A, ENTRY_A])
     for (const message of [...live.state.inbox.nextStep]) {
       claim(next, live, message)
       admit(next, live, message)
     }
-    assert.equal(live.state.history.filter((event) => event.data.source.entryVersion === 1).length, 1)
+    assert.equal(live.state.history.filter((event) => event.data.source.deliveryId === ENTRY_A).length, 1)
     await select(next, LIVE, [ENTRY_A])
     await settle()
     assert.equal(live.state.inbox.nextStep.length, 0, 'admitted copies stay deduplicated')
@@ -699,10 +699,10 @@ test('a cancelled pending injection is not marked delivered and is restored on t
 })
 
 /* ------------------------------------------------------------------ */
-/* EX-006 / REQ-007: body edits deliver the new version                */
+/* EX-006 / REQ-007: body edits deliver the changed text                */
 /* ------------------------------------------------------------------ */
 
-test('editing a body delivers the new version to selected projects, including A to B to A', async () => {
+test('editing a body delivers the changed text to selected projects, including A to B to A', async () => {
   const h = home()
   seed(h, {
     entries: [entryRow(ENTRY_A, 'Rust', 'alpha')],
@@ -719,11 +719,11 @@ test('editing a body delivers the new version to selected projects, including A 
   admit(plugin, live, live.sent[0].message)
   await settle()
 
-  // alpha -> beta: new version, delivered once.
+  // alpha -> beta: changed text, delivered once.
   const beta = await updateEntry(plugin, ENTRY_A, { prompt: 'beta' })
-  assert.equal(beta.body.entries[0].version, 2)
+  assert.ok(!('version' in beta.body.entries[0]) && !('deliveryId' in beta.body.entries[0]))
   await settle()
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1', ENTRY_A + ':2'])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_A])
   assert.match(live.sent[1].message.content[0].text, /beta/)
   claim(plugin, live, live.sent[1].message)
   admit(plugin, live, live.sent[1].message)
@@ -731,15 +731,16 @@ test('editing a body delivers the new version to selected projects, including A 
 
   // An unchanged save delivers nothing.
   const unchanged = await updateEntry(plugin, ENTRY_A, { prompt: ' beta ' })
-  assert.equal(unchanged.body.entries[0].version, 2)
+  assert.ok(!('version' in unchanged.body.entries[0]) && !('deliveryId' in unchanged.body.entries[0]))
   await settle()
   assert.equal(live.sent.length, 2)
 
-  // beta -> alpha: the final alpha is version 3, not a repeat of version 1.
+  // beta -> alpha: the final alpha is a fresh delivery.
   const back = await updateEntry(plugin, ENTRY_A, { prompt: 'alpha' })
-  assert.equal(back.body.entries[0].version, 3)
+  assert.ok(!('version' in back.body.entries[0]) && !('deliveryId' in back.body.entries[0]))
   await settle()
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1', ENTRY_A + ':2', ENTRY_A + ':3'])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_A, ENTRY_A])
+  assert.equal(new Set(live.sent.map(({ message }) => message.source.deliveryId)).size, 3)
   assert.match(live.sent[2].message.content[0].text, /alpha/)
 
   // The project that never selected the entry is untouched by every edit.
@@ -818,14 +819,14 @@ test('a resumed session only gets the entries missing from its history', async (
       id: '11111111-2222-4333-8444-555555555555',
       role: 'user',
       content: [{ type: 'text', text: 'Rust rules' }],
-      source: { kind: SOURCE_KIND, entryId: ENTRY_A, entryVersion: 1, title: 'Rust' },
+      source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A, title: 'Rust' },
     },
   }
   const resumed = agentFor(LIVE, { cwd: CWD }, { history: [delivered] })
   host([resumed.agent])
   await settle()
 
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B + ':1'])
+  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
 })
 
 test('restart does not re-enqueue an injection that was still pending', async () => {
@@ -835,7 +836,7 @@ test('restart does not re-enqueue an injection that was still pending', async ()
     id: '22222222-3333-4444-8555-666666666666',
     role: 'user',
     content: [{ type: 'text', text: 'Rust rules' }],
-    source: { kind: SOURCE_KIND, entryId: ENTRY_A, entryVersion: 1, title: 'Rust' },
+    source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A, title: 'Rust' },
   }
   const resumed = agentFor(LIVE, { cwd: CWD }, { inbox: { nextStep: [pending] } })
   host([resumed.agent])
@@ -875,7 +876,7 @@ test('a fork folds its inherited delivered prefix and only gets the missing entr
       id: '33333333-4444-4555-8666-777777777777',
       role: 'user',
       content: [{ type: 'text', text: 'Rust rules' }],
-      source: { kind: SOURCE_KIND, entryId: ENTRY_A, entryVersion: 1, title: 'Rust' },
+      source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A, title: 'Rust' },
     },
   }
   const fork = agentFor(OTHER, {
@@ -887,7 +888,7 @@ test('a fork folds its inherited delivered prefix and only gets the missing entr
 
   // The projection cold-folds the inherited prefix, so ENTRY_A is suppressed
   // and only the genuinely missing entry is delivered.
-  assert.deepEqual(keysOf(fork.sent), [ENTRY_B + ':1'])
+  assert.deepEqual(keysOf(fork.sent), [ENTRY_B])
 })
 
 test('a reloaded plugin cold-reads an existing session and deduplicates', async () => {
@@ -902,19 +903,19 @@ test('a reloaded plugin cold-reads an existing session and deduplicates', async 
       id: '44444444-5555-4666-8777-888888888888',
       role: 'user',
       content: [{ type: 'text', text: 'Rust rules' }],
-      source: { kind: SOURCE_KIND, entryId: ENTRY_A, entryVersion: 1, title: 'Rust' },
+      source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A, title: 'Rust' },
     },
   }
   const resumed = agentFor(LIVE, { cwd: CWD }, { history: [committed] })
   const plugin = host([resumed.agent])
   await settle()
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B + ':1'])
+  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
 
   // A later pass reads the same projection rather than rescanning history:
   // the committed marker stays suppressed.
   setStatus(plugin, resumed, 'idle')
   await settle()
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B + ':1'])
+  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
 })
 
 test('delivery reads the projection only after registration settles, then catches up', async () => {
@@ -932,7 +933,7 @@ test('delivery reads the projection only after registration settles, then catche
   projections.release()
   await settle()
   assert.ok(projections.reads.length > 0, 'the deferred read catches up after registration')
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A + ':1'])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A])
 })
 
 test('plugin teardown releases the delivered-language projection registration', async () => {

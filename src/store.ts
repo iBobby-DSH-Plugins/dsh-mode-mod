@@ -1,5 +1,5 @@
 import type {
-  LanguageDocument, LanguageEntry, LanguageProjectStore,
+  LanguageDocument, LanguageEntry, StoredLanguageEntry, LanguageProjectStore,
 } from './protocol.js'
 import { errorDetails } from './errors.js'
 import { randomBytes } from 'node:crypto'
@@ -66,15 +66,11 @@ function singleLine(value: unknown, label: string, limit: number) {
  * atomically (tmp + rename) and both degrading to empty on malformed content:
  *
  *   language-requirements.json
- *     { version: 1, entries: [{ id, title, prompt, version, createdAt, updatedAt }] }
+ *     { version: 1, entries: [{ id, title, prompt, deliveryId, createdAt, updatedAt }] }
  *   project-language-requirements.json
  *     { version: 1, projects: { "<absolute project root>": ["lang-...", ...] } }
  *
- * Entry ids are plugin-generated (`lang-<12 hex>`), never shipped. The entry
- * `version` is a monotonic body revision: it advances only when the
- * requirement text actually changes, so a save that leaves the body untouched
- * never triggers a delivery and an A -> B -> A edit ends at a third version
- * instead of colliding with the first.
+ * Entry ids are plugin-generated (`lang-<12 hex>`), never shipped. A fresh delivery id distinguishes each body edit.
  * ------------------------------------------------------------------ */
 
 /** Field caps for one language entry; mirrored by the manager's maxLength attributes. */
@@ -114,7 +110,7 @@ export async function readLanguageEntries(home = dshHome()): Promise<LanguageDoc
     if (parsed.version !== STORE_VERSION) throw new Error('unsupported version ' + parsed.version)
     if (!Array.isArray(parsed.entries)) throw new Error('entries is not an array')
     const seen = new Set<string>()
-    const entries: LanguageEntry[] = []
+    const entries: StoredLanguageEntry[] = []
     for (const entry of parsed.entries) {
       if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
       if (typeof entry.id !== 'string' || !LANGUAGE_ID_PATTERN.test(entry.id) || seen.has(entry.id)) continue
@@ -123,9 +119,7 @@ export async function readLanguageEntries(home = dshHome()): Promise<LanguageDoc
         id: entry.id,
         title: typeof entry.title === 'string' ? entry.title : '',
         prompt: typeof entry.prompt === 'string' ? entry.prompt : '',
-        version: typeof entry.version === 'number' && Number.isSafeInteger(entry.version) && entry.version > 0
-          ? entry.version
-          : 1,
+        deliveryId: typeof entry.deliveryId === 'string' && entry.deliveryId ? entry.deliveryId : entry.id,
         createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : 0,
         updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : 0,
       })
@@ -184,7 +178,7 @@ function normalizeLanguageEntry(input: unknown, fallback: Partial<LanguageEntry>
 }
 
 /**
- * Append one language entry with a generated id and version 1.
+ * Append one language entry with a generated id.
  * @param input - the editable fields (all optional).
  * @param home - the DSH home root.
  * @returns the new document and the created entry.
@@ -195,7 +189,7 @@ export async function createLanguageEntry(input: unknown, home = dshHome()) {
   let id: string
   do { id = 'lang-' + randomBytes(6).toString('hex') } while (doc.entries.some((entry) => entry.id === id))
   const now = Date.now()
-  const entry: LanguageEntry = { id, ...normalized, version: 1, createdAt: now, updatedAt: now }
+  const entry: StoredLanguageEntry = { id, ...normalized, deliveryId: id, createdAt: now, updatedAt: now }
   doc.entries.push(entry)
   await writeLanguageEntries(doc, home)
   return { doc, entry }
@@ -203,8 +197,7 @@ export async function createLanguageEntry(input: unknown, home = dshHome()) {
 
 /**
  * Update one language entry. Missing fields keep their current value, so the
- * auto-save request may send the whole draft or only a subset. The version
- * advances only when the normalized body actually changes.
+ * auto-save request may send the whole draft or only a subset. The inbox deduplication key changes only when the normalized body actually changes.
  * @param id - the language entry id.
  * @param input - the editable fields.
  * @param home - the DSH home root.
@@ -218,10 +211,10 @@ export async function updateLanguageEntry(id: string, input: unknown, home = dsh
   const normalized = normalizeLanguageEntry(input, current)
   const bodyChanged = normalized.prompt !== current.prompt
   const titleChanged = normalized.title !== current.title
-  const entry: LanguageEntry = {
+  const entry: StoredLanguageEntry = {
     ...current,
     ...normalized,
-    version: current.version + (bodyChanged ? 1 : 0),
+    deliveryId: bodyChanged ? randomBytes(12).toString('hex') : current.deliveryId,
     updatedAt: bodyChanged || titleChanged ? Date.now() : current.updatedAt,
   }
   doc.entries[index] = entry

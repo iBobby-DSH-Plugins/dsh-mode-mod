@@ -1,3 +1,4 @@
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 import * as React from 'react';
 import type { LanguageEntry, LanguageState } from './protocol.js';
 import type { ClientContext, LanguagePickerProps } from './client-contract.js';
@@ -64,7 +65,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 		const LABELS_ZH = {
 			draftBadge: "草稿",
 			untitled: "未命名",
-			saved: "已保存",
+
 			saving: "保存中…",
 			dirty: "未保存",
 			saveFailed: "保存失败",
@@ -79,7 +80,8 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			languageEmptySelection: "从左侧选择一个条目，或新增一个。",
 			languageLoadFailed: "加载语言要求失败。",
 			languageManagerTitle: "语言要求管理",
-			languageManageIntro: "维护可勾选的语言要求条目。条目全局共享；各项目在会话中多选勾选，勾选结果作为持久上下文消息注入到该项目所有会话。",
+			languageManageIntro: "语言要求全局共享。在会话中按项目多选，所选要求会加入该项目的所有会话。",
+			languageGroup: "全局条目",
 			languageAdd: "新增语言要求",
 			languageNewTitle: "新的语言要求",
 			languageTitleLabel: "名称",
@@ -95,7 +97,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 		const LABELS_EN = {
 			draftBadge: "Draft",
 			untitled: "Untitled",
-			saved: "Saved",
+
 			saving: "Saving…",
 			dirty: "Unsaved",
 			saveFailed: "Save failed",
@@ -110,7 +112,8 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			languageEmptySelection: "Select an entry on the left, or add one.",
 			languageLoadFailed: "Failed to load language requirements.",
 			languageManagerTitle: "Language requirements",
-			languageManageIntro: "Maintain the selectable requirement entries. Entries are shared globally; each project multi-selects its own subset, and the selection is injected as persistent context into every session of that project.",
+			languageManageIntro: "Choose shared requirements per project. They apply to every session in that project.",
+			languageGroup: "Shared entries",
 			languageAdd: "Add language requirement",
 			languageNewTitle: "New language requirement",
 			languageTitleLabel: "Name",
@@ -378,36 +381,36 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 		const PROMPT_LIMITS = { title: 80, prompt: 64 * 1024 };
 
 		const managerStyles: Record<string, React.CSSProperties> = {
-			page: { display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, maxWidth: "760px", height: "100%", minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
-			header: { display: "flex", flexDirection: "column", gap: "12px", flexShrink: 0 },
-			title: { margin: 0, fontSize: "18px", fontWeight: 600 },
-			intro: { margin: 0, fontSize: "13px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
+			page: { display: "flex", flexDirection: "column", gap: "24px", minWidth: 0, maxWidth: "720px", height: "100%", minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
+			header: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
+			title: { margin: 0, fontSize: "16px", lineHeight: "24px", fontWeight: 500 },
+			intro: { margin: 0, fontSize: "14px", lineHeight: "22px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 			body: { display: "flex", gap: "16px", alignItems: "stretch", flexWrap: "wrap", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
 			list: { flex: "0 0 190px", minWidth: "160px", display: "flex", flexDirection: "column", minHeight: 0 },
-			listScroll: { display: "flex", flexDirection: "column", gap: "3px", paddingRight: "2px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" },
+			listScroll: { display: "flex", flexDirection: "column", gap: "4px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" },
 			listFooter: { flexShrink: 0, paddingTop: "6px" },
-			editor: { flex: "1 1 300px", minWidth: "240px", display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
+			editor: { flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
 			preset: { display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
-			group: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px 2px", fontSize: "11px", lineHeight: "16px", letterSpacing: "0.03em", color: "var(--dsw-alias-label-caption, #adb2b8)" },
+			group: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px 2px", fontSize: "11px", lineHeight: "16px", letterSpacing: "0.03em", color: "var(--dsw-alias-label-secondary)" },
 			rowTitle: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px", lineHeight: "18px", fontWeight: 500 },
 			rowDesc: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", lineHeight: "16px", color: "var(--dsw-alias-label-caption, #adb2b8)" },
-			badge: { flex: "none", padding: "0 6px", borderRadius: "999px", fontSize: "10px", lineHeight: "16px", color: "var(--dsw-alias-label-tertiary, #81858c)", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)" },
+
 			hint: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 			error: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-state-error-primary, #ec1313)" },
 			banner: { fontSize: "12px", lineHeight: "18px", padding: "8px 10px", borderRadius: "8px", border: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1))", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-secondary, #61666b)" },
 			field: { display: "flex", flexDirection: "column", gap: "6px", minWidth: 0, flexShrink: 0 },
 			label: { fontSize: "13px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary, #61666b)" },
-			input: { boxSizing: "border-box", width: "100%", height: "34px", padding: "0 10px", border: "1px solid transparent", borderRadius: "8px", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none" },
+
 			textarea: { boxSizing: "border-box", width: "100%", minHeight: "160px", maxHeight: "420px", padding: "10px", border: "1px solid transparent", borderRadius: "8px", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none", resize: "vertical", flexShrink: 0 },
-			button: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "4px", height: "32px", padding: "0 12px", border: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1))", borderRadius: "8px", background: "transparent", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", cursor: "pointer" },
-			danger: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "4px", height: "32px", padding: "0 12px", border: "1px solid transparent", borderRadius: "8px", background: "transparent", color: "var(--dsw-alias-state-error-primary, #ec1313)", font: "inherit", fontSize: "13px", cursor: "pointer" },
+
+
 		};
 
 		function statusText(status: string, message: string) {
 			if (status === "saving") return L.saving;
 			if (status === "dirty") return L.dirty;
 			if (status === "error") return message ? L.saveFailed + ": " + message : L.saveFailed;
-			return L.saved;
+			return null;
 		}
 
 		function PromptTextField({ label, value, placeholder, maxLength, readOnly, multiline, fill, onChange, onBlur }: { label: string; value?: string; placeholder?: string; maxLength?: number; readOnly?: boolean; multiline?: boolean; fill?: boolean; onChange?(value: string): void; onBlur?(): void }) {
@@ -415,7 +418,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			const focusStyle = focused && !readOnly
 				? { borderColor: "var(--dsw-alias-state-business-primary, #4176e6)", background: "var(--dsw-alias-bg-layer-1, #fff)" }
 				: null;
-			const base = multiline ? managerStyles.textarea : managerStyles.input;
+			const base = multiline ? managerStyles.textarea : undefined;
 			/* Fill mode stretches the prompt box to the column's remaining height. */
 			const grow = fill && multiline
 				? { flexGrow: 1, flexShrink: 1, flexBasis: "auto", height: "auto", minHeight: "160px", maxHeight: "none", resize: "none" }
@@ -437,7 +440,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				React.createElement("span", { style: managerStyles.label }, label),
 				multiline
 					? React.createElement("textarea", common)
-					: React.createElement("input", Object.assign({ type: "text" }, common)));
+					: React.createElement(Input, { ...common, style: undefined }));
 		}
 
 		/* ------------------------------------------------------------------
@@ -458,7 +461,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				title: languagePreview(entry) || entry.title || L.untitled,
 				"aria-pressed": selected,
 				style: {
-					display: "flex", flexDirection: "column", alignItems: "stretch", gap: "1px",
+					display: "flex", flexDirection: "column", alignItems: "stretch", gap: "2px",
 					width: "100%", padding: "7px 9px", textAlign: "left",
 					border: "1px solid " + (selected ? "var(--dsw-alias-border-l2, rgba(0,0,0,.1))" : "transparent"),
 					borderRadius: "8px",
@@ -473,7 +476,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 
 		/* One entry: local draft + debounced write-through, with an unmount flush
 		 * so switching rows never loses the last keystrokes. */
-		function LanguageEntryEditor({ entry, queueSave, onLocalChange, onSaved, onDeleted }: { entry: LanguageEntry; queueSave(run: () => Promise<void>): void; onLocalChange(next: { title: string; prompt: string }): void; onSaved(next: LanguageEntry): void; onDeleted(next: LanguageState): void }) {
+		function LanguageEntryEditor({ entry, queueSave, onLocalChange, onDeleted }: { entry: LanguageEntry; queueSave(run: () => Promise<void>): void; onLocalChange(next: { title: string; prompt: string }): void; onDeleted(next: LanguageState): void }) {
 			useLabels();
 			const [draft, setDraft] = useState({ title: entry.title, prompt: entry.prompt });
 			const [status, setStatus] = useState("saved");
@@ -495,11 +498,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				if (aliveRef.current) setStatus("saving");
 				const run = async () => {
 					try {
-						const response = await postLanguage({ action: "update", id: entry.id, entry: payload }, keepalive);
-						const saved = response.entries.find((value) => value.id === entry.id);
-						// The version advances only on a real body change; keep the
-						// manager's row in step with the server's monotonic number.
-						if (saved !== undefined) onSaved(saved);
+						await postLanguage({ action: "update", id: entry.id, entry: payload }, keepalive);
 						if (!aliveRef.current) return;
 						setStatus(dirtyRef.current ? "dirty" : "saved");
 						setMessage("");
@@ -551,8 +550,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			const incomplete = !draft.title.trim() || !draft.prompt.trim();
 			return React.createElement("div", { style: managerStyles.preset },
 				React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
-					React.createElement("span", { style: { fontSize: "14px", lineHeight: "22px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, draft.title.trim() || L.untitled),
-					React.createElement("span", { style: managerStyles.badge }, "v" + entry.version),
+					React.createElement("span", { style: { fontSize: "14px", lineHeight: "22px", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, draft.title.trim() || L.untitled),
 					React.createElement("span", { style: { flex: 1 } }),
 					React.createElement("span", { style: status === "error" ? managerStyles.error : managerStyles.hint, title: message || undefined }, statusText(status, message))),
 				React.createElement(PromptTextField, { label: L.languageTitleLabel, value: draft.title, placeholder: L.languageTitlePlaceholder, maxLength: PROMPT_LIMITS.title, onChange: (value) => change("title", value), onBlur: () => flush(false) }),
@@ -562,9 +560,9 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 					confirming
 						? React.createElement(React.Fragment, null,
 							React.createElement("span", { style: managerStyles.hint }, L.languageDeleteConfirm),
-							React.createElement("button", { type: "button", style: managerStyles.button, onClick: () => setConfirming(false), disabled: deleting }, L.cancel),
-							React.createElement("button", { type: "button", style: managerStyles.danger, onClick: remove, disabled: deleting }, deleting ? L.saving : L.deleteYes))
-						: React.createElement("button", { type: "button", style: managerStyles.danger, onClick: () => setConfirming(true), disabled: deleting }, L.languageDelete)));
+							React.createElement(Button, { size: "sm", variant: "outline", onClick: () => setConfirming(false), disabled: deleting }, L.cancel),
+							React.createElement(Button, { size: "sm", style: { color: "var(--dsw-alias-state-error-primary)" }, onClick: remove, disabled: deleting }, deleting ? L.saving : L.deleteYes))
+						: React.createElement(Button, { size: "sm", style: { color: "var(--dsw-alias-state-error-primary)" }, onClick: () => setConfirming(true), disabled: deleting }, L.languageDelete)));
 		}
 
 		function LanguageManagerSection() {
@@ -627,15 +625,6 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				}));
 			};
 
-			const handleSaved = (saved: LanguageEntry) => {
-				// Local fields own the latest draft across edits and keyed remounts.
-				// Even an unmounted editor may acknowledge an older save: merge only
-				// monotonic server metadata, never its stale title or body.
-				setData((current) => current === null ? current : Object.assign({}, current, {
-					entries: current.entries.map((entry) => entry.id === saved.id ? Object.assign({}, entry, { version: Math.max(entry.version, saved.version) }) : entry),
-				}));
-			};
-
 			const handleDeleted = (response: LanguageState) => {
 				setData(response);
 				const remaining = response.entries;
@@ -650,13 +639,14 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 					React.createElement("h2", { style: managerStyles.title }, L.languageManagerTitle),
 					React.createElement("p", { style: managerStyles.intro }, L.languageManageIntro)),
 				error ? React.createElement("div", { style: Object.assign({}, managerStyles.banner, managerStyles.error) }, error,
-					data === null ? React.createElement("button", { type: "button", style: Object.assign({}, managerStyles.button, { marginLeft: "8px", height: "26px", color: "inherit" }), onClick: load }, L.retry) : null) : null,
+					data === null ? React.createElement(Button, { size: "sm", variant: "outline", onClick: load }, L.retry) : null) : null,
 				notice ? React.createElement("div", { style: managerStyles.banner }, notice) : null,
 				data === null
 					? React.createElement("div", { style: managerStyles.hint }, loading ? L.loading : L.languageLoadFailed)
 					: React.createElement("div", { style: managerStyles.body },
 						React.createElement("div", { style: managerStyles.list },
 							React.createElement("div", { style: managerStyles.listScroll },
+								React.createElement("span", { style: managerStyles.group }, L.languageGroup),
 								entries.length === 0
 									? React.createElement("div", { style: Object.assign({}, managerStyles.hint, { padding: "2px 9px" }) }, L.languageNoEntries)
 									: entries.map((entry) => React.createElement(LanguageListRow, {
@@ -666,18 +656,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 										onSelect: () => { setSelectedId(entry.id); setNotice(""); },
 									}))),
 							React.createElement("div", { style: managerStyles.listFooter },
-								React.createElement("button", {
-									type: "button",
-									onClick: add,
-									disabled: creating,
-									style: {
-										display: "flex", alignItems: "center", justifyContent: "center",
-										width: "100%", height: "34px", border: "1px dashed var(--dsw-alias-border-l2, rgba(0,0,0,.18))",
-										borderRadius: "8px", background: "transparent",
-										color: creating ? "var(--dsw-alias-label-caption, #adb2b8)" : "var(--dsw-alias-label-secondary, #61666b)",
-										font: "inherit", fontSize: "12px", cursor: creating ? "default" : "pointer",
-									},
-								}, "+ " + L.languageAdd))),
+								React.createElement(Button, { variant: "outline", size: "sm", style: { width: "100%" }, onClick: add, disabled: creating }, "+ " + L.languageAdd))),
 						React.createElement("div", { style: managerStyles.editor },
 							selected === null
 								? React.createElement("div", { style: managerStyles.hint }, L.languageEmptySelection)
@@ -686,7 +665,6 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 									entry: selected,
 									queueSave: (run) => queueSave(selected.id, run),
 									onLocalChange: (next) => handleLocalChange(selected.id, next),
-									onSaved: handleSaved,
 									onDeleted: handleDeleted,
 								}))));
 		}
@@ -712,7 +690,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			ctx.slots.inject("settings.section", () => ctx.slots.register({
 				name: "settings.section",
 				id: "mode-mod-languages",
-				order: 26,
+				order: 1030,
 				label: () => L.languageManagerTitle,
 			}, LanguageManagerSection));
 		}

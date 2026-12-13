@@ -5,7 +5,7 @@ import type {
 import { errorDetails } from './errors.js'
 import { randomUUID } from 'node:crypto'
 import { communicationPromptFor, ptcGuidanceFor } from './guidance.js'
-import type { LanguageDocument, LanguageEntry, LanguageProjectStore } from './protocol.js'
+import type { LanguageDocument, LanguageEntry, StoredLanguageEntry, LanguageProjectStore } from './protocol.js'
 import {
   clearLanguageSelections, createLanguageEntry, deleteLanguageEntry, readLanguageEntries,
   readLanguageProjects, resolveProjectRoot, setProjectLanguages, updateLanguageEntry,
@@ -43,11 +43,11 @@ function languageRequirementText(entry: LanguageEntry) {
 /**
  * Structurally construct one durable user message. Every delivery uses a fresh
  * message identity; the source carries the dedupe identity (entry id plus
- * monotonic body version) and a display line.
+ * delivery id) and a display line.
  * @param entry - the entry to inject.
  * @returns a message accepted by the Host inbox.
  */
-function createLanguageMessage(entry: LanguageEntry) {
+function createLanguageMessage(entry: StoredLanguageEntry) {
   return {
     id: randomUUID(),
     role: 'user',
@@ -55,7 +55,7 @@ function createLanguageMessage(entry: LanguageEntry) {
     source: {
       kind: LANGUAGE_SOURCE_KIND,
       entryId: entry.id,
-      entryVersion: entry.version,
+      deliveryId: entry.deliveryId,
       title: entry.title.trim(),
     },
   }
@@ -64,7 +64,7 @@ function createLanguageMessage(entry: LanguageEntry) {
 /**
  * Read the dedupe identity out of an arbitrary message-shaped value.
  * @param message - a history event payload or an inbox item.
- * @returns "entryId:version", or undefined for anything this engine did not create.
+ * @returns "entryId:deliveryId", or undefined for anything this engine did not create.
  */
 function languageMessageKey(message: unknown) {
   if (message === null || typeof message !== 'object') return undefined
@@ -73,9 +73,9 @@ function languageMessageKey(message: unknown) {
   const record = source as Record<string, unknown>
   if (record.kind !== LANGUAGE_SOURCE_KIND) return undefined
   const entryId = record.entryId
-  const version = record.entryVersion
-  if (typeof entryId !== 'string' || typeof version !== 'number') return undefined
-  return entryId + ':' + version
+  const deliveryId = record.deliveryId
+  if (typeof entryId !== 'string' || typeof deliveryId !== 'string') return undefined
+  return entryId + ':' + deliveryId
 }
 
 /**
@@ -84,7 +84,7 @@ function languageMessageKey(message: unknown) {
  */
 const DELIVERED_LANGUAGES_PROJECTION = 'mode-mod-delivered-languages'
 
-/** Plain-JSON projection state: the "entryId:version" markers already committed. */
+/** Plain-JSON projection state: the "entryId:deliveryId" markers already committed. */
 type DeliveredLanguageMarkers = readonly string[]
 
 /**
@@ -126,7 +126,7 @@ function foldDeliveredLanguageMarker(
 /**
  * Scan the live durable inbox (both pending lists) for requirement markers.
  * @param inbox - the agent's inbox, when the Host exposes one.
- * @returns the set of "entryId:version" markers still pending.
+ * @returns the set of "entryId:deliveryId" markers still pending.
  */
 function languagePendingKeys(inbox: Agent['inbox']) {
   const keys = new Set<string>()
@@ -309,7 +309,7 @@ export function apply(ctx: HostContext) {
     for (const id of selected) {
       const entry = byId.get(id)
       if (entry === undefined || !deliverableLanguageEntry(entry)) continue
-      const key = entry.id + ':' + entry.version
+      const key = entry.id + ':' + entry.deliveryId
       if (delivered.includes(key) || pending.has(key) || claimed.has(key)) continue
       // The single Host verb: next-step, never waking. Busy agents claim it at
       // their nearest step boundary; idle agents keep it durable until the next
@@ -500,7 +500,7 @@ export function apply(ctx: HostContext) {
         sessionId,
         projectRoot: root ?? null,
         selected: root === undefined ? [] : [...(languageProjects.projects[root] ?? [])].filter((id) => known.has(id)),
-        entries: languageEntries.entries.map((entry) => ({ ...entry })),
+        entries: languageEntries.entries.map(({ deliveryId, ...entry }) => entry),
       }
     }
     /**
@@ -521,7 +521,7 @@ export function apply(ctx: HostContext) {
       },
     }
     /* Create/update/delete one language entry. An update whose normalized body
-     * actually changed is a new version and is delivered to every live agent
+     * actually changed is delivered to every live agent
      * of a project that selects the entry; an unchanged save delivers nothing. */
     const languageRoute: Route = {
       method: 'POST',
@@ -549,10 +549,10 @@ export function apply(ctx: HostContext) {
             const outcome = await writeLanguageEntriesDoc(() => updateLanguageEntry(id, body.entry ?? {}))
             languageEntries = outcome.doc
             // The snapshot is current by the time this queues, so a pass reads
-            // the new version while the old one keeps whatever suppression its
+            // the new delivery while the old one keeps whatever suppression its
             // pending or committed copy earned.
             if (outcome.bodyChanged) deliverEditedLanguage(outcome.entry.id)
-            ctx.logger.info('mode-mod: updated language entry ' + outcome.entry.id + ' to version ' + String(outcome.entry.version))
+            ctx.logger.info('mode-mod: updated language entry ' + outcome.entry.id)
             json(res, 200, languagePayload(sessions.get(sessionId), sessionId))
             return
           }

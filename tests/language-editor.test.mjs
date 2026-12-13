@@ -89,8 +89,8 @@ function find(tree, predicate) {
   }
 }
 const drain = () => new Promise(setImmediate)
-const RUST = { id: 'lang-aaaaaaaaaaaa', title: 'Rust', prompt: 'A', version: 1 }
-const PYTHON = { id: 'lang-bbbbbbbbbbbb', title: 'Python', prompt: 'Python rules', version: 1 }
+const RUST = { id: 'lang-aaaaaaaaaaaa', title: 'Rust', prompt: 'A' }
+const PYTHON = { id: 'lang-bbbbbbbbbbbb', title: 'Python', prompt: 'Python rules' }
 
 async function loadedEditor() {
   const harness = editorHarness()
@@ -116,17 +116,35 @@ async function loadedEditor() {
     row.props.onSelect()
     manager.render()
   }
-  const respond = (index, version) => {
+  const respond = (index) => {
     const request = requests[index]
-    request.respond({ entries: [{ ...RUST, ...request.payload.entry, version }] })
+    request.respond({ entries: [{ ...RUST, ...request.payload.entry }] })
   }
   fields()
   return { ...harness, editor, fields, select, element, respond }
 }
 
+test('the language editor stays quiet after saving and never renders a revision badge', async () => {
+  const { editor, fields, element, respond, manager } = await loadedEditor()
+  const check = () => {
+    const tree = editor.render(element().props)
+    assert.equal(find(tree, node => node.children?.some(text =>
+      typeof text === 'string' && /^(Saved|已保存|v(?:\d+|undefined))$/.test(text))), undefined)
+  }
+  check()
+  fields().body.onChange('Updated requirement')
+  fields().body.onBlur()
+  await drain()
+  respond(1)
+  await drain()
+  check()
+  editor.unmount()
+  manager.unmount()
+})
+
 for (const newerEdit of [false, true]) {
   test(newerEdit
-    ? 'a late unmounted language editor acknowledgment preserves newer draft fields and version'
+    ? 'a late unmounted language editor acknowledgment preserves newer draft fields'
     : 'language editor preserves C across an older B response, row remount and a title-only save', async () => {
     const h = await loadedEditor()
     const { requests, editor, fields, select, element, mount, respond } = h
@@ -135,11 +153,10 @@ for (const newerEdit of [false, true]) {
     await drain()
     assert.equal(requests[1].payload.entry.prompt, 'B')
     fields().body.onChange('C')
-    respond(1, 2)
+    respond(1)
     await drain()
     assert.equal(element().props.entry.prompt, 'C', 'B acknowledgment must not replace the manager draft')
     assert.equal(fields().body.value, 'C')
-    assert.equal(element().props.entry.version, 2)
 
     select(PYTHON.id)
     editor.unmount() // The keyed editor cleanup queues the final C flush.
@@ -155,21 +172,16 @@ for (const newerEdit of [false, true]) {
       await drain()
       assert.equal(requests.length, 3, 'D waits for the old mount C acknowledgment in the shared entry queue')
     }
-    respond(2, 3)
+    respond(2)
     await drain()
     if (newerEdit) {
       assert.equal(requests[3].payload.entry.prompt, 'D')
       assert.equal(element().props.entry.prompt, 'D', 'the unmounted C acknowledgment preserves the newer D draft')
-      respond(3, 4)
+      respond(3)
       await drain()
-      // Serialized requests now preclude an old network response overtaking
-      // the new save. Exercise the same metadata merge callback with a stale
-      // acknowledgment as a separate oracle for monotonic version ownership.
-      next.props.onSaved({ ...RUST, prompt: 'C', version: 3 })
     }
     const current = newerEdit ? 'D' : 'C'
     assert.equal(element().props.entry.prompt, current, 'old component acknowledgments cannot replace the current draft')
-    assert.equal(element().props.entry.version, newerEdit ? 4 : 3, 'late metadata cannot roll the version back')
     assert.equal(fields(reopened).body.value, current)
 
     fields(reopened).title.onChange('Rust stable')
@@ -178,7 +190,7 @@ for (const newerEdit of [false, true]) {
     const last = requests.length - 1
     assert.equal(requests[last].payload.entry.title, 'Rust stable')
     assert.equal(requests[last].payload.entry.prompt, current, 'a title-only save preserves the latest body')
-    respond(last, newerEdit ? 4 : 3)
+    respond(last)
     await drain()
     assert.deepEqual(requests.slice(1).map(({ payload }) => payload.entry.prompt), newerEdit ? ['B', 'C', 'D', 'D'] : ['B', 'C', 'C'])
     assert.equal(element().props.entry.prompt, current)
@@ -204,11 +216,10 @@ test('a pending language save does not block a different entry', async () => {
   await drain()
   assert.equal(requests.length, 3, 'the second entry sends while the first acknowledgment is held')
   assert.equal(requests[2].payload.id, PYTHON.id)
-  requests[2].respond({ entries: [RUST, { ...PYTHON, ...requests[2].payload.entry, version: 2 }] })
+  requests[2].respond({ entries: [RUST, { ...PYTHON, ...requests[2].payload.entry }] })
   await drain()
   respond(1, 2)
   await drain()
-  assert.equal(element().props.entry.version, 2)
   assert.equal(fields(pythonEditor).body.value, 'Updated Python rules')
   pythonEditor.unmount()
   h.manager.unmount()
@@ -228,7 +239,7 @@ test('language saves across row remounts keep the durable latest body and a late
   const commit = async (index, respondNow = true) => {
     const { payload } = requests[index]
     const result = await updateLanguageEntry(payload.id, payload.entry, home)
-    committed.push({ body: result.entry.prompt, version: result.entry.version })
+    committed.push({ body: result.entry.prompt })
     if (respondNow) requests[index].respond({ entries: result.doc.entries })
     return result
   }
@@ -263,10 +274,10 @@ test('language saves across row remounts keep the durable latest body and a late
   await commitAvailable()
   const durable = () => JSON.parse(readFileSync(file, 'utf8')).entries.find((entry) => entry.id === RUST.id)
   t.diagnostic(JSON.stringify({ committed, durable: durable().prompt, visible: fields(reopened).body.value }))
+  assert.ok(!('version' in durable()))
   assert.equal(durable().prompt, 'D', 'the latest authored body must win in the actual store document')
   assert.equal(fields(reopened).body.value, 'D')
   assert.equal(element().props.entry.prompt, 'D')
-  assert.equal(element().props.entry.version, durable().version)
   assert.deepEqual(committed.map(({ body }) => body), ['B', 'C', 'D'])
 
   fields(reopened).title.onChange('Rust stable')
@@ -274,9 +285,9 @@ test('language saves across row remounts keep the durable latest body and a late
   await drain()
   await commitAvailable()
   assert.equal(durable().title, 'Rust stable')
+  assert.ok(!('version' in durable()))
   assert.equal(durable().prompt, 'D', 'a later title-only save must retain the durable latest body')
   assert.equal(fields(reopened).body.value, 'D')
-  assert.equal(element().props.entry.version, durable().version)
   assert.deepEqual(committed.map(({ body }) => body), ['B', 'C', 'D', 'D'])
   reopened.unmount()
   h.manager.unmount()

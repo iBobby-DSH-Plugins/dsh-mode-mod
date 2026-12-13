@@ -130,10 +130,7 @@
      writes, ids `lang-<12 hex>`), each a name plus a multi-line requirement
      body. There are no built-in entries. Settings → 语言要求管理 adds, edits
      and deletes them; edits auto-save (no Save button) and an entry joins the
-     picker once both its name and body are non-empty. A body edit advances the
-     entry's monotonic `version` only when the normalized text actually
-     changes: saving unchanged text delivers nothing, and an A → B → A edit
-     ends at a third version instead of colliding with the first.
+     picker once both its name and body are non-empty. A changed body gets a fresh internal delivery ID. There is no edit counter or revision history. Saving unchanged text or renaming an entry keeps its delivery ID.
    - **Selection is project-level only**
      (`project-language-requirements.json`, absolute git-root keys,
      resolved by `resolveProjectRoot`).
@@ -156,7 +153,7 @@
      or resumed agent is reconciled on creation; agents that predate a hot
      reload are reconciled through the live agent registry. Delivery is
      suppressed when the host-only session projection
-     `mode-mod-delivered-languages` already holds `(entryId, version)`, when
+     `mode-mod-delivered-languages` already holds `(entryId, deliveryId)`, when
      the live inbox still pends it, or when a claim for it is unresolved —
      claimed into an open turn but not yet admitted to history. The projection
      is a pure synchronous fold over committed session events: its first read
@@ -174,9 +171,9 @@
      from the log. Cancellation can therefore never mark a lost injection as
      delivered.
    - **Changes.** Removing a selection delivers nothing and deletes nothing;
-     re-selecting an entry whose version is already in a session's history
+     re-selecting an entry whose delivery ID is already in a session's history
      delivers nothing there, while a session that never received it still does;
-     editing a body delivers the new version to every live session of a
+     editing a body delivers the updated text to every live session of a
      project that selects the entry (append-only: the old text stays); deleting
      an entry clears it from every project selection and keeps injected
      history. A project with no selection injects nothing.

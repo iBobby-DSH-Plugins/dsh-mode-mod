@@ -8,7 +8,7 @@ Verified: DSH 0.3.0-rc.1 (source review and automated checks). Desktop testing i
 
 ## Features
 
-- Manage per-language requirement entries in Settings → 语言要求管理, then multi-select them per project beside the mode picker (new session) or in the conversation header. The selected text is injected as persistent context into every session of that project, subagents included, without changing the system prompt or waking an idle model; edits append the new version, unselecting deletes nothing, and a project with no selection injects nothing.
+- Manage per-language requirement entries in Settings → 语言要求管理, then multi-select them per project beside the mode picker (new session) or in the conversation header. The selected text is injected as persistent context into every session of that project, subagents included, without changing the system prompt or waking an idle model; edits append the updated text, unselecting deletes nothing, and a project with no selection injects nothing.
 - Subagents receive PTC guidance and project language requirements. Only top-level sessions receive communication guidance.
 - The PTC default and maximum `run_code` timeout are one day. Inner tools keep their own deadlines.
 - Standard, PTC, and Creator sessions end their system prompt with the `## Communication` style section (direct, precise language; report only material deviations) after the persona suffix. It follows the live mode, so Minimal and the research modes never show it.
