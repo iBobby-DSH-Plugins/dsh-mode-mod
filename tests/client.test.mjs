@@ -4,11 +4,11 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import * as React from 'react'
 
-function client() {
+function client(react = React) {
   let registration
   const calls = []
   const entries = []
-  const table = { react: React, '@deepseek-ai/dsh-client-ui-primitives': {
+  const table = { react, '@deepseek-ai/dsh-client-ui-primitives': {
     Menu() {}, IconChevronDownOutlineRegular() {},
   } }
   runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
@@ -66,4 +66,22 @@ test('built Client sends language requirements through the shared project backen
   assert.deepEqual(Array.from(plugin.toggleLanguageSelection([], 'a')), ['a'])
   assert.deepEqual(Array.from(plugin.toggleLanguageSelection(['a'], 'a')), [])
   assert.deepEqual(Array.from(plugin.toggleLanguageSelection(['a', 'b'], 'c')), ['a', 'b', 'c'])
+})
+
+test('the session picker matches the mode button without adding a hero margin', () => {
+  const { entries } = client({
+    ...React,
+    useState: value => [value === null ? { known: true, goals: [], entries: [], selected: [] } : value, () => {}],
+    useEffect() {}, useSyncExternalStore() {}, useRef: current => ({ current }),
+  })
+  for (const entry of entries.slice(0, 2)) {
+    const props = entry.options.inject('session-a')
+    const { style, children } = entry.component({ ...props, sessionId: 'session-a' }).props.anchor.props
+    assert.equal(style.padding, '0 8px')
+    assert.equal(style.minHeight, '28px')
+    assert.equal(style.borderRadius, 'var(--dsw-radius-sm)')
+    assert.equal(style.marginLeft, props.seat === 'header' ? undefined : '6px')
+    assert.equal(children[0].props.size, 16)
+    assert.equal(children[1].props.style.textOverflow, 'ellipsis')
+  }
 })

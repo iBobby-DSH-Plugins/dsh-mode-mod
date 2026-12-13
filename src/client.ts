@@ -239,29 +239,17 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				React.createElement("path", { d: "M7.9 6h5.9v4.2h-1.2v1.3l-1.9-1.3H7.9z" }));
 		}
 
-		/* The hero button sits beside the
-		 * mode control, the header chip beside the 22px mode chip. */
+		// Both seats share the interactive mode picker’s hit target and icon spacing.
 		function languageTriggerStyle(headerSeat: boolean, active: boolean, busy: boolean): React.CSSProperties {
-			return headerSeat ? {
-				display: "inline-flex", alignItems: "center", gap: "4px",
-				height: "22px", padding: "0 4px 0 2px", border: "none",
-				borderRadius: "var(--dsw-radius-xs)",
-				background: active ? "var(--dsw-alias-interactive-bg-hover)" : "var(--dsw-alias-fill-tsp-secondary)",
-				color: busy
-					? "var(--dsw-alias-label-quaternary)"
-					: active ? "var(--dsw-alias-label-primary)" : "var(--dsw-alias-label-tertiary)",
-				fontSize: "12px", lineHeight: "22px", fontWeight: 500,
-				whiteSpace: "nowrap", cursor: busy ? "default" : "pointer",
-				maxWidth: "180px",
-			} : {
+			return {
 				display: "inline-flex", alignItems: "center", gap: "4px",
 				minHeight: "28px", padding: "0 8px", border: "none",
 				borderRadius: "var(--dsw-radius-sm)",
-				background: active ? "var(--dsw-alias-interactive-bg-hover)" : "transparent",
-				color: busy ? "var(--dsw-alias-label-quaternary)" : "var(--dsw-alias-label-primary)",
+				background: active ? "var(--dsw-alias-interactive-bg-hover)" : headerSeat ? "var(--dsw-alias-fill-tsp-secondary)" : "transparent",
+				color: busy ? "var(--dsw-alias-label-quaternary)" : headerSeat && !active ? "var(--dsw-alias-label-tertiary)" : "var(--dsw-alias-label-primary)",
 				fontSize: "13px", lineHeight: "20px", fontWeight: 500,
 				whiteSpace: "nowrap", cursor: busy ? "default" : "pointer",
-				maxWidth: "min(100%, 240px)", marginLeft: "6px",
+				maxWidth: headerSeat ? "180px" : "min(100%, 240px)", marginLeft: headerSeat ? undefined : "6px",
 			};
 		}
 
@@ -346,7 +334,7 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				title,
 				style: languageTriggerStyle(headerSeat, hover || open, busy),
 			},
-				React.createElement(LanguageIcon, { key: "icon", size: headerSeat ? 14 : 16 }),
+				React.createElement(LanguageIcon, { key: "icon", size: 16 }),
 				React.createElement("span", {
 					key: "label",
 					style: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
