@@ -31,8 +31,8 @@ const base = `- id: persona
 - id: manager
   name: manager
   disabled: true`
-const executor = `\n- id: tool-executor-ptc\n  name: '@deepseek-ai/dsh-tool-executor-ptc'`
-const overlay = base.replace('prefix: Agent', 'prefix: Agent\n    suffix: Local persona') + executor
+const registry = `\n- id: tool-registry-ptc\n  name: '@deepseek-ai/dsh-tool-registry-ptc'`
+const overlay = base.replace('prefix: Agent', 'prefix: Agent\n    suffix: Local persona') + registry
 
 test('accepts exactly the persona suffix and enabled PTC insertion', () => {
   const result = check(overlay)
@@ -44,16 +44,17 @@ for (const [name, changed] of [
   ['changed JS condition', overlay.replace("process.platform === 'win32'", "process.platform !== 'win32'")],
   ['changed JS path', overlay.replace("process.platform === 'win32'", "ctx.get('different')")],
   ['changed static disabled', overlay.replace('disabled: true', 'disabled: false')],
-  ['missing executor', base],
-  ['duplicate executor', overlay + executor],
-  ['wrong executor package', overlay.replace("name: '@deepseek-ai/dsh-tool-executor-ptc'", "name: '@deepseek-ai/dsh-tool-executor-native'")],
-  ['disabled executor', overlay + '\n  disabled: true'],
-  ['conditional executor', overlay + '\n  disabled: !!js false'],
-  ['extra executor config', overlay + '\n  config: { unexpected: true }'],
+  ['missing registry', base],
+  ['missing persona suffix', base + registry],
+  ['duplicate registry', overlay + registry],
+  ['wrong registry package', overlay.replace("name: '@deepseek-ai/dsh-tool-registry-ptc'", "name: '@deepseek-ai/dsh-tool-registry-native'")],
+  ['disabled registry', overlay + '\n  disabled: true'],
+  ['conditional registry', overlay + '\n  disabled: !!js false'],
+  ['extra registry config', overlay + '\n  config: { unexpected: true }'],
 ]) {
   test(`rejects ${name}`, () => {
     const result = check(changed)
     assert.notEqual(result.status, 0, result.stdout)
-    assert.match(result.stderr, /overlay drift|exactly one enabled native PTC executor/)
+    assert.match(result.stderr, /overlay drift|exactly one enabled native PTC registry/)
   })
 }

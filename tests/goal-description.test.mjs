@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import { bindScopeParent, createScope } from '@deepseek-ai/dsh-scope'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { installGoalDescription } from '../lib/guidance.js'
 import * as Research from '../lib/web-research.js'
 
@@ -14,9 +17,12 @@ const expected = 'Create a persistent goal only when the user explicitly asks yo
 async function setup(t) {
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionData)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)
-  await ctx.plugin(NativeExecutor)
+  await ctx.plugin(NativeRegistry)
   const scope = async (key, parent) => {
     let agentScope
     await ctx.plugin(Object.assign(inner => { agentScope = createScope(inner, key) }, { inject: ['tools', 'systemPrompt'] }))
@@ -107,11 +113,7 @@ test('an inherited preset registration is replaced even without a global tool', 
   assert.equal(await h.description(owned.key), expected)
 
   remove()
-  h.standard.key.ctx.tools.register(definition('Conditional preset description'), { when: () => false })
-  assert.equal(h.ctx.tools.get(name, owned.key).description, 'Conditional preset description')
-  const set = await h.ctx.tools.resolve({ agent: owned.key, modelSelection: { provider: 'fixture', model: 'model' }, signal: new AbortController().signal })
-  try { assert.equal(set.view(owned.key).has(name), false) }
-  finally { set.dispose() }
+  assert.equal(h.ctx.tools.get(name, owned.key), undefined)
 })
 
 test('recomposition and live tool masks never expose the description shadow as a capability', async t => {
@@ -137,7 +139,7 @@ test('recomposition and live tool masks never expose the description shadow as a
   assert.equal(await h.description(initialResearch.key), undefined)
 })
 
-test('an existing scoped override and a conditional global tool are not replaced', async t => {
+test('an existing scoped override survives global withdrawal', async t => {
   const h = await setup(t)
   const original = definition()
   const remove = h.ctx.tools.register(original)
@@ -149,9 +151,6 @@ test('an existing scoped override and a conditional global tool are not replaced
   assert.equal(await h.description(scoped.key), 'Scoped override')
   assert.equal(await h.description(visible.key), expected)
   remove()
-  h.ctx.tools.register(definition('Conditional description'), { when: () => false })
-  assert.equal(h.ctx.tools.get(name, visible.key).description, 'Conditional description')
-  const set = await h.ctx.tools.resolve({ agent: visible.key, modelSelection: { provider: 'fixture', model: 'model' }, signal: new AbortController().signal })
-  try { assert.equal(set.view(visible.key).has(name), false) }
-  finally { set.dispose() }
+  assert.equal(h.ctx.tools.get(name, visible.key), undefined)
+  assert.equal(h.ctx.tools.get(name, scoped.key).description, 'Scoped override')
 })

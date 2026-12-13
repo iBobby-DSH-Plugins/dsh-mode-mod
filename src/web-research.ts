@@ -1,60 +1,11 @@
-/**
- * Tool and prompt boundary for the browser research presets: 资料搜索
- * (web-research) and its PTC sibling 资料整理 (web-research-ptc).
- *
- * The preset mounts this row so its sessions see the Chrome DevTools browser
- * tools plus the four file tools (read, write, edit, apply_patch) and nothing
- * else. With `ptc: true` the same allow list is offered as `run_code`
- * bindings instead of native tools: the row then leaves the executor to
- * @deepseek-ai/dsh-tool-executor-ptc and admits the reserved transport
- * through the guard, while every nested call stays on the allow list. The restriction is registered in the PRESET scope, which every agent of
- * that preset inherits: other inherited tools (bash, search, other MCP
- * servers) are masked. The host preserves an Agent's own registrations, so a
- * thin NativeToolExecutor description filter enforces the final model allow
- * list, and a scoped monotonic guard denies everything outside it. Native
- * execution retains all scheduling, approval and cancellation behavior.
- *
- * One upstream tool is deliberately not in the allow list: upload_file (push
- * local files into a page). Everything the mode keeps runs in the browser or
- * on the session's files, so "no local command execution" stays a real
- * boundary rather than a prompt-level promise. Page-level JavaScript is
- * allowed through evaluate_script, matching the browser's own script surface.
- * The remaining Chrome DevTools tools stay out because a research answer never
- * needs them: performance traces and heap snapshots, the screencast,
- * logpoints, Lighthouse audits, and CSS inspection are debugging and profiling
- * capabilities, not reading and interaction.
- *
- * File editing is deliberately narrow: read/write/edit/apply_patch only, so a
- * research session can save or revise what it read, but it cannot execute
- * commands, install packages, or reach the network outside the browser.
- *
- * The same boundary covers prompt text the mode cannot use. The shared MCP
- * resource section and every connected MCP server's instruction section are
- * shadowed in the preset scope: the mode masks the resource tools, and it has
- * no codegraph/external_subagent tools, so their descriptions would only
- * describe capabilities this session does not have. The browser server's own
- * instructions stay visible. The preset persona suppresses optional runtime
- * context, so the sandbox policy, approval policy, checkout, and GUI URL stay
- * out. The required working-directory entry stays visible because the file
- * tools write relative paths into it.
- *
- * The tool restriction is a deny mask rather than an allow mask: the host can
- * only name global tools in a restriction and it masks inherited tools, so an
- * allow mask would also hide the fs row this preset mounts for itself. The
- * exact allow list stays enforced by the executor and the guard.
- *
- * Load order is not guaranteed: the profile's Chrome DevTools MCP row starts
- * after this bundle patch. The mask therefore recomputes on every tools/change
- * and is lifted/reinstalled atomically; until the browser tools exist it denies
- * every global tool instead of waiting with an open catalog, so a session can
- * never fall back to unrelated capabilities.
- * @module @local/dsh-mode-mod/web-research
+/** Research presets expose only browser and file tools. Both roots filter the
+ * live registration source, including late and Agent-owned contributions.
+ * Scoped guards also apply to raw calls. Prompt shadows follow MCP changes.
  */
-
 import type { Context } from '@deepseek-ai/cordis'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
-import type { AssembleContext, PromptPresentation } from '@deepseek-ai/dsh-system-prompt'
-import type { ToolDefinition, ToolExecutor, ToolGuard, ToolModelInput, ToolsService } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
+import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
+import type { ToolDefinition, ToolRegistry, ToolStep } from '@deepseek-ai/dsh-tools'
 
 /** Cordis plugin name; distinct from the preset row id that mounts it. */
 export const name = 'mode-mod-web-research'
@@ -182,8 +133,6 @@ function pageIdField(parameters: ToolDefinition['parameters']): string {
   return Array.isArray(required) && required.includes('pageId') ? 'pageId: number' : 'pageId?: number'
 }
 
-const SDK_SECTION = 'tools:sdk'
-
 function compactResearchSdk(definitions: readonly ToolDefinition[]): string {
   const available = new Map(definitions.map(tool => [tool.name, tool]))
   const bindings = RESEARCH_PTC_BINDINGS.flatMap(([name, fields, result]) => {
@@ -210,45 +159,26 @@ function compactResearchSdk(definitions: readonly ToolDefinition[]): string {
   ].join('\n')
 }
 
-/** One model-facing tool definition, as much as the mask needs. */
-interface ToolSummary { name: string }
+type ToolFilter = { deny: string[] }
+type Source = Pick<ToolRegistry, 'get' | 'getAll'>
 
-/** The host tool-registry filter shape. */
-interface ToolFilter { allow?: string[]; deny?: string[] }
-
-/** The subset of the host tool registry used here. */
-interface ToolRegistry extends Pick<ToolsService, 'definitions'> {
-  setExecutor(executor: ToolExecutor): () => void
-  guard(guard: ToolGuard): () => void
-  /** Model-facing global tool schemas (the deployment view, not an agent view). */
-  schemas(): readonly ToolSummary[]
-  /** Mask inherited tools for the calling scope; returns the exact lifter. */
-  restrict(filter: ToolFilter): () => void
+/** Filter lookups as well as enumeration. PTC pins its bindings per step. */
+function researchSource(source: Source): Source {
+  return {
+    get: (name, scope) => ALLOWED_TOOLS.includes(name) ? source.get(name, scope) : undefined,
+    getAll: scope => source.getAll(scope).filter(tool => ALLOWED_TOOLS.includes(tool.name)),
+  }
 }
 
-/** One prompt section this row registers in the preset scope. */
-interface PromptSection { name: string; order: number; text: string }
-
-/** One runtime-context entry this row registers in the preset scope. */
-interface PromptContext { name: string; order: number; text: string }
-
-/** The subset of the host prompt registry used here. */
-interface PromptRegistry {
-  section(section: PromptSection): () => void
-  context(context: PromptContext): () => void
-  getSectionOrder(name: string): number
-  getContextOrder(name: string): number
+class ResearchNativeRegistry extends NativeToolRegistry {
+  override include(source: Source) { return super.include(researchSource(source)) }
 }
 
-/** The subset of the plugin context used here. */
-interface WebResearchContext {
-  logger: { warn(message: string): void; info(message: string): void }
-  tools: ToolRegistry
-  systemPrompt: PromptRegistry
-  on(name: 'tools/change', listener: () => void): () => void
-  on(name: 'system-prompt/assemble', listener: (assembly: PromptPresentation,
-    context: AssembleContext, next: () => Promise<PromptPresentation>) => Promise<PromptPresentation>): () => void
-  effect(execute: () => () => void, label: string): unknown
+class ResearchPtcRegistry extends PtcToolRegistry {
+  override include(source: Source) { return super.include(researchSource(source)) }
+  override renderSdk(step: ToolStep): string {
+    return compactResearchSdk(this.bindings(step.agent, step))
+  }
 }
 
 /**
@@ -263,39 +193,10 @@ function mcpServerOf(tool: string): string | undefined {
   return end > 0 ? rest.slice(0, end) : undefined
 }
 
-/**
- * Choose the tool filter the preset scope should carry.
- *
- * The host restriction can only name global tools, and it masks every
- * inherited tool — including a row this preset mounts for itself, such as the
- * fs tools. The mask therefore denies every global the allow list does not
- * name; the preset's own fs row stays visible, while the executor's
- * `describe()` and the guard below still hold the model-facing boundary to the
- * exact allow list.
- * @param globals - current global tool names.
- * @returns the deny filter for every non-allow-listed global, or undefined
- *   when the registry already contains only allowed tools.
- */
+// Explicit deny masks also retire the associated inherited prompt guidance.
 function wantedMask(globals: readonly string[]): ToolFilter | undefined {
   const denied = globals.filter((tool) => tool !== 'run_code' && !ALLOWED_TOOLS.includes(tool))
   return denied.length > 0 ? { deny: denied } : undefined
-}
-
-/** Stable identity of one filter, used to avoid reinstalling identical masks. */
-function filterKey(filter: ToolFilter): string {
-  return filter.allow !== undefined ? 'allow:' + filter.allow.join('\u0000') : 'deny:' + (filter.deny ?? []).join('\u0000')
-}
-
-/**
- * Registry restrictions deliberately preserve an Agent's own registrations.
- * The preset's native executor therefore owns the final declaration boundary;
- * NativeToolExecutor retains execution, approvals, cancellation and settlement.
- */
-class ResearchExecutor extends NativeToolExecutor {
-  override describe(tools: readonly ToolDefinition[]): ToolModelInput {
-    const allowed = tools.filter(tool => ALLOWED_TOOLS.includes(tool.name))
-    return { ...super.describe(allowed), knownNames: allowed.map(tool => tool.name) }
-  }
 }
 
 /**
@@ -303,7 +204,7 @@ class ResearchExecutor extends NativeToolExecutor {
  * step with the live registry.
  * @param ctx - the preset-scope context that mounts this row.
  */
-export function apply(ctx: WebResearchContext, config: Config = {}): void {
+export function apply(ctx: Context, config: Config = {}): void {
   const ptc = config.ptc === true
   // Inherited monotonic guards also cover Agent-owned and late registrations,
   // including stale/raw calls absent from the model's declaration list. The PTC
@@ -311,9 +212,11 @@ export function apply(ctx: WebResearchContext, config: Config = {}): void {
   // carry their own names and stay on the allow list.
   const releaseGuard = ctx.tools.guard(execution => (ptc && execution.name === RUN_CODE) || ALLOWED_TOOLS.includes(execution.name)
     ? undefined : 'This research preset only permits its browser and file tool allow list.')
-  // One executor per scope: the PTC preset owns that slot, and its SDK is
-  // generated from this scope's restrictions (the deny mask below).
-  const releaseExecutor = ptc ? () => {} : ctx.tools.setExecutor(new ResearchExecutor(ctx as unknown as Context))
+  // Mount a single root in this preset, retaining the host pipeline and
+  // the native PTC transport's step snapshot, events and cleanup.
+  const releaseRoot = ptc
+    ? new ResearchPtcRegistry(ctx, { name: RUN_CODE, host: 'bound' }).mountRoot()
+    : ctx.tools.setRoot(new ResearchNativeRegistry())
   const mcpSectionOrder = ctx.systemPrompt.getSectionOrder('MCP_SERVERS')
   const staticShadows = STATIC_SECTION_SHADOWS.map(({ name, order }) =>
     ctx.systemPrompt.section({ name, order: ctx.systemPrompt.getSectionOrder(order), text: '' }))
@@ -350,10 +253,10 @@ export function apply(ctx: WebResearchContext, config: Config = {}): void {
 
   const sync = (): void => {
     if (disposed || syncing) return
-    const globals = ctx.tools.schemas().map((tool) => tool.name)
+    const globals = ctx.tools.getAll().map((tool) => tool.name)
     syncPrompt(globals)
     const next = wantedMask(globals)
-    const key = next === undefined ? '' : filterKey(next)
+    const key = next?.deny.join('\u0000') ?? ''
     if (key === installedKey) return
     syncing = true
     try {
@@ -374,21 +277,10 @@ export function apply(ctx: WebResearchContext, config: Config = {}): void {
 
   sync()
   const offChange = ctx.on('tools/change', sync)
-  // Only this preset's PTC assemblies run the scoped waterfall. Replace the
-  // executor-owned section in place, without a same-scope registration or a
-  // lingering Agent shadow when it recomposes into another preset.
-  const offSdk = ptc ? ctx.on('system-prompt/assemble', async (_assembly, { scope, toolSet }, next) => {
-    const assembly = await next()
-    if (disposed || !assembly.sections.some(section => section.name === SDK_SECTION && section.text !== '')) return assembly
-    const text = compactResearchSdk(ctx.tools.definitions(scope, toolSet))
-    return { ...assembly, sections: assembly.sections.map(section =>
-      section.name === SDK_SECTION ? { ...section, text, interpolate: false } : section) }
-  }) : undefined
   ctx.effect(() => () => {
     disposed = true
-    offSdk?.()
     offChange?.()
-    releaseExecutor()
+    releaseRoot()
     releaseGuard()
     lift?.()
     lift = undefined

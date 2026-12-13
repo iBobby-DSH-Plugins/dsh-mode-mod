@@ -1,21 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope, bindScopeParent } from '@deepseek-ai/dsh-scope'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import * as PtcExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import * as Research from '../lib/web-research.js'
 
-// Real rc.2 registries/executor/assembler/LLM service; only the remote model is scripted.
+// Real registries/assembler/LLM service; only the remote model is scripted.
 // Parent rebind uses the same native scope mechanism as agentPresets.recompose.
 async function setup() {
   const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionData)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)
-  await ctx.plugin(NativeExecutor)
+  await ctx.plugin(NativeRegistry)
   await ctx.plugin(LlmRuntime)
   const captured = []
   class Capture extends LlmAdapter {
@@ -34,9 +41,8 @@ async function setup() {
   await research.scope.ctx.plugin(Research)
   const assemble = async agent => {
     const signal = new AbortController().signal
-    const toolSet = await ctx.tools.resolve({ agent, modelSelection: { provider: 'fixture', model: 'model' }, signal })
-    try { return await ctx.systemPrompt.assemble({ scope: agent, toolSet, signal }) }
-    finally { toolSet.dispose() }
+    const toolStep = ToolStep.capture(ctx.tools, agent)
+    return ctx.systemPrompt.assemble({ scope: agent, toolStep, signal })
   }
   const names = async agent => {
     const { tools } = await assemble(agent)
@@ -59,11 +65,11 @@ const sdk = assembly => assembly.sections.find(section => section.name === 'tool
 test('the compact research SDK replaces only the PTC research prompt and follows the resolved tool set', async () => {
   const h = await setup()
   try {
-    // Real PTC executor and prompt assembler; no program is run in this test.
+    // Real PTC root and prompt assembler; no program is run in this test.
     h.ctx.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
     const ordinaryPtc = await h.mint({ id: 'ptc' })
     const researchPtc = await h.mint({ id: 'web-research-ptc' })
-    for (const preset of [ordinaryPtc, researchPtc]) await preset.scope.ctx.plugin(PtcExecutor)
+    await ordinaryPtc.scope.ctx.plugin(PtcRegistry)
     const mask = await researchPtc.scope.ctx.plugin(Research, { ptc: true })
     const agent = await h.mint({ id: 'research-agent' }, researchPtc.key)
     const other = await h.mint({ id: 'other-agent' }, ordinaryPtc.key)
@@ -80,11 +86,12 @@ test('the compact research SDK replaces only the PTC research prompt and follows
           type: 'object', properties: { pageId: { type: 'number' } }, ...(evaluate ? { required: ['pageId'] } : {}),
         }
       }
-      h.ctx.tools.register(tool, evaluate ? { when: ({ agent }) => agent.id !== 'research-without-script' } : undefined)
+      h.ctx.tools.register(tool)
     }
     h.ctx.tools.register(h.tool('bash'))
     agent.scope.ctx.tools.register(h.tool('subagent'))
     const restricted = await h.mint({ id: 'research-without-script' }, researchPtc.key)
+    restricted.scope.ctx.tools.restrict({ deny: ['mcp__chrome_devtools__evaluate_script'] })
     assert.doesNotMatch(sdk(await h.assemble(restricted.key)), /evaluate_script/)
 
     const compact = await h.assemble(agent.key)
@@ -113,11 +120,11 @@ test('the compact research SDK replaces only the PTC research prompt and follows
     agent.binding.rebind(researchPtc.key)
     assert.equal(sdk(await h.assemble(agent.key)), sdk(compact))
     await mask.dispose()
-    assert.match(sdk(await h.assemble(agent.key)), /take_screenshot/)
+    await assert.rejects(h.assemble(agent.key), /registry/i)
   } finally { await h.ctx.fiber.dispose() }
 })
 
-test('rc.2 final model tools stay inside the browser-plus-file allow list for initial research, recompose, nested and late owned tools', async () => {
+test('final model tools stay inside the browser-plus-file allow list for initial research, recompose, nested and late owned tools', async () => {
   const h = await setup()
   try {
     h.ctx.tools.register(h.tool('bash'))
@@ -182,7 +189,7 @@ test('preset-scope fs tools stay visible under the deny mask', async () => {
   } finally { await h.ctx.fiber.dispose() }
 })
 
-test('rc.2 native execution guard blocks undeclared owned calls and is removed by preset rebind', async () => {
+test('native execution guard blocks undeclared owned calls and is removed by preset rebind', async () => {
   const h = await setup()
   try {
     const ordinary = await h.mint({ id: 'fork' }, h.research.key)

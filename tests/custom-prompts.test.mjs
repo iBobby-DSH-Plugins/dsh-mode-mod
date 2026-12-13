@@ -95,6 +95,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
 function fakeRequest(url, body) {
   const listeners = new Map()
   const req = {
+    method: body === undefined ? 'GET' : 'POST',
     url,
     headers: { host: '127.0.0.1:1' },
     socket: { remoteAddress: '127.0.0.1' },
@@ -118,7 +119,7 @@ async function callRoute(route, { url = '/', body } = {}) {
     writeHead(status) { this.status = status },
     end(payload) { this.body = JSON.parse(payload) },
   }
-  await route.handler(fakeRequest(url, body), res)
+  await route.handler(fakeRequest(url, body), res, { principal: { kind: 'owner' } })
   return res
 }
 

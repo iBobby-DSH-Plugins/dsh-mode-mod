@@ -20,7 +20,8 @@
  * @module @local/dsh-mode-mod/guidance
  */
 
-import { bindScopeParent, scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { bindScopeParent, createScope, scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Agent, HostContext } from './host-contract.js'
@@ -133,6 +134,11 @@ export function installGoalDescription(ctx: HostContext): () => void {
       // Own registrations are exempt from masks. In a lookup-only child view
       // this shadow is inherited, so the Agent's whole mask chain applies.
       bindScopeParent(probe, scope)
+      // A native registry in a private scope sees the underlying registrations
+      // even when the Agent's selected PTC root exposes only run_code.
+      const view = createScope(agent.ctx as unknown as Context, {})
+      const registrations = new NativeToolRegistry()
+      view.ctx.tools.setRoot(registrations)
       let shadow: { source: ToolDefinition; tool: ToolDefinition; release: () => void } | undefined
       const release = () => {
         const current = shadow
@@ -141,9 +147,8 @@ export function installGoalDescription(ctx: HostContext): () => void {
       }
       const refresh = () => {
         // Start outside the Agent's own layer so the shadow cannot select itself.
-        // The live parent is usually the preset; executable() excludes conditional sources.
-        const source = tools.executable(CREATE_GOAL, scopeParentOf(scope))
-        const visible = tools.get(CREATE_GOAL, probe)
+        const source = registrations.get(CREATE_GOAL, scopeParentOf(scope))
+        const visible = registrations.get(CREATE_GOAL, probe)
         const research = RESEARCH_PRESETS.has(agent.ctx.get('agentPresets')?.composedPreset(agent.ctx) ?? '')
         if (shadow !== undefined) {
           if (!research && source === shadow.source && visible === shadow.tool) return
@@ -151,7 +156,7 @@ export function installGoalDescription(ctx: HostContext): () => void {
           return // tools/change schedules another pass with the shadow removed.
         }
         if (research || source === undefined || source.description === CREATE_GOAL_DESCRIPTION
-          || visible !== source || tools.get(CREATE_GOAL, scope) !== source) return
+          || visible !== source || registrations.get(CREATE_GOAL, scope) !== source) return
         const tool = { ...source, description: CREATE_GOAL_DESCRIPTION }
         try {
           shadow = { source, tool, release: tools.register(tool) }
@@ -159,7 +164,7 @@ export function installGoalDescription(ctx: HostContext): () => void {
           ctx.logger.warn('mode-mod: could not replace create_goal description: ' + String(error))
         }
       }
-      const detach = () => { agents.delete(agent); release() }
+      const detach = () => { agents.delete(agent); release(); void view.dispose() }
       agents.set(agent, { refresh, detach: () => { detach(); void dispose() } })
       sync()
       // Dispose through the Agent fiber even if the Host plugin outlives it.

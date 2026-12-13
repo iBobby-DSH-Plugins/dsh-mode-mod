@@ -27,10 +27,10 @@ test('both research presets are declared after the shipped modes', () => {
   for (const preset of [native, ptc]) assert.equal(preset.name, '@deepseek-ai/dsh-agent-preset')
   assert.equal(native.config.id, 'web-research')
   assert.equal(native.config.name, '资料搜索')
-  assert.equal(native.config.order, 5)
+  assert.equal(native.config.order, 6)
   assert.equal(ptc.config.id, 'web-research-ptc')
   assert.equal(ptc.config.name, '资料整理')
-  assert.equal(ptc.config.order, 6)
+  assert.equal(ptc.config.order, 7)
   for (const preset of [native, ptc]) {
     assert.ok(preset.config.description.trim().length > 0)
     for (const shipped of ['standard', 'ptc', 'minimal', 'cordis']) assert.notEqual(preset.config.id, shipped)
@@ -65,22 +65,20 @@ test('the native preset mounts the fs row, the prompt rows, and the browser tool
   assert.deepEqual(compaction.config.map((row) => row.id), ['compaction-basic', 'command-compact', 'tool-result-pruner'])
 })
 
-test('the PTC preset mounts the PTC executor and runs the mask in PTC mode', () => {
+test('the PTC preset uses the mask to mount a single PTC root', () => {
   const preset = declaration('preset-web-research-ptc')
   const ids = preset.config.plugins.map((plugin) => plugin.id)
-  assert.deepEqual(ids, ['persona', 'tool-fs', 'tool-executor-ptc', 'compaction', 'web-research-toolset'])
+  assert.deepEqual(ids, ['persona', 'tool-fs', 'compaction', 'web-research-toolset'])
   const names = preset.config.plugins.map((plugin) => plugin.name)
   assert.deepEqual(names, [
     '@deepseek-ai/dsh-persona',
     '@deepseek-ai/dsh-tool-fs',
-    '@deepseek-ai/dsh-tool-executor-ptc',
     'cordis:group',
     '@local/dsh-mode-mod/web-research',
   ])
   const fsRow = preset.config.plugins.find((plugin) => plugin.id === 'tool-fs')
   assert.equal(fsRow.config.applyPatch, true)
-  // The mask row must not compete for the executor slot and must admit the
-  // run_code transport; both are selected by this flag.
+  // The mask installs the filtered PTC root itself.
   const maskRow = preset.config.plugins.find((plugin) => plugin.id === 'web-research-toolset')
   assert.deepEqual(maskRow.config, { ptc: true })
   const nativeMaskRow = declaration().config.plugins.find((plugin) => plugin.id === 'web-research-toolset')

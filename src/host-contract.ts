@@ -87,7 +87,7 @@ export interface Agent {
   ctx: {
     effect(fn: () => (() => void), label: string): () => Promise<void>
     get(name: 'systemPrompt'): PromptService | undefined
-    get(name: 'tools'): Pick<ToolsService, 'get' | 'executable' | 'register'> | undefined
+    get(name: 'tools'): Pick<ToolsService, 'register'> | undefined
     get(name: 'agentPresets'): { composedPreset(ctx: Agent['ctx']): string } | undefined
   }
 }
@@ -111,5 +111,5 @@ export interface HostContext {
   get(name: 'agents'): { list(): Agent[] } | undefined
   /** The projection registry that maintains derived session state. */
   get(name: 'sessionProjections'): SessionProjectionService | undefined
-  webServer: { register(route: Route): () => void }
+  webServer: Pick<import('@deepseek-ai/dsh-host-webserver').WebServer, 'register'>
 }

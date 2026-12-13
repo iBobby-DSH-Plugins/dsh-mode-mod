@@ -825,7 +825,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'GET',
       path: '/api/mode-mod/state',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let sessionId
         try { sessionId = new URL(req.url ?? '/', 'http://mode-mod.local').searchParams.get('session') ?? '' } catch { sessionId = '' }
         const goals = goalsPayload()
@@ -836,7 +835,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'POST',
       path: '/api/mode-mod/goal',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let body
         try { body = await readJsonBody(req) } catch { json(res, 400, { error: 'invalid body' }); return }
         const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -864,7 +862,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'POST',
       path: '/api/mode-mod/project',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let body
         try { body = await readJsonBody(req) } catch { json(res, 400, { error: 'invalid body' }); return }
         const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -889,7 +886,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'GET',
       path: '/api/mode-mod/prompts',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         await hydration
         json(res, 200, promptsPayload())
       },
@@ -901,7 +897,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'POST',
       path: '/api/mode-mod/prompt',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let body
         try { body = await readJsonBody(req, 256 * 1024) } catch (error) {
           json(res, errorDetails(error).code === 'body-too-large' ? 413 : 400, { error: 'invalid body' })
@@ -1015,7 +1010,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'GET',
       path: '/api/mode-mod/languages',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         await languageHydration
         const sessionId = sessionFromUrl(req)
         json(res, 200, languagePayload(sessions.get(sessionId), sessionId))
@@ -1028,7 +1022,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'POST',
       path: '/api/mode-mod/language',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let body
         try { body = await readJsonBody(req, 256 * 1024) } catch (error) {
           json(res, errorDetails(error).code === 'body-too-large' ? 413 : 400, { error: 'invalid body' })
@@ -1090,7 +1083,6 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
       method: 'POST',
       path: '/api/mode-mod/language-selection',
       handler: async (req, res) => {
-        if (!isLocalBrowserRequest(req)) { json(res, 403, { error: 'forbidden' }); return }
         let body
         try { body = await readJsonBody(req) } catch { json(res, 400, { error: 'invalid body' }); return }
         await languageHydration
@@ -1127,10 +1119,36 @@ export function apply(ctx: HostContext, config: { defaultGoal?: unknown } = {}) 
         }
       },
     }
-    const disposers = [
+    const endpoints = [
       stateRoute, goalRoute, projectRoute, promptsRoute, promptRoute,
       languagesRoute, languageRoute, languageSelectionRoute,
-    ].map((route) => ctx.webServer.register(route))
-    return () => { for (const dispose of disposers) dispose?.() }
+    ]
+    const disposers: (() => void)[] = []
+    const release = () => { for (const dispose of disposers.splice(0)) dispose() }
+    try {
+      for (const route of endpoints) {
+        disposers.push(ctx.webServer.register({
+          kind: 'exact',
+          auth: 'required',
+          path: route.path,
+          handler: async (req, res, peer) => {
+            if (peer?.principal.kind !== 'owner' || !isLocalBrowserRequest(req)) {
+              json(res, 403, { error: 'forbidden' })
+              return
+            }
+            if (req.method !== route.method) {
+              res.writeHead(405, { allow: route.method })
+              res.end()
+              return
+            }
+            await route.handler(req, res)
+          },
+        }))
+      }
+    } catch (error) {
+      release()
+      throw error
+    }
+    return release
   }, 'mode-mod: routes')
 }

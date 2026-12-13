@@ -13,11 +13,11 @@ function fixture(initial, config) {
   const sections = new Map()
   const contexts = new Map()
   const guards = []
-  let executorSets = 0
+  let rootSets = 0
   const tools = {
-    setExecutor: () => { executorSets += 1; return () => {} },
+    setRoot: () => { rootSets += 1; return () => {} },
     guard(fn) { guards.push(fn); return () => {} },
-    schemas: () => names.map((name) => ({ name })),
+    getAll: () => names.map((name) => ({ name })),
     restrict(filter) {
       filters.push(filter)
       return () => { lifts.push(filter) }
@@ -54,7 +54,7 @@ function fixture(initial, config) {
     sections,
     contexts,
     guards,
-    executorSets: () => executorSets,
+    rootSets: () => rootSets,
     change: () => handlers.get('tools/change')?.(),
     dispose: () => { for (const dispose of [...disposers].reverse()) dispose?.() },
   }
@@ -86,24 +86,14 @@ test('every global the allow list does not name is denied', () => {
   assert.deepEqual(f.filters[0].deny, ['mcp__codegraph__codegraph_explore', 'bash', 'glob'])
 })
 
-test('the native preset owns the executor and denies the reserved run_code transport', () => {
+test('the native preset owns the root and denies the reserved run_code transport', () => {
   const f = fixture(ALLOWED)
-  assert.equal(f.executorSets(), 1)
+  assert.equal(f.rootSets(), 1)
   assert.equal(f.guards.length, 1)
   assert.equal(f.guards[0]({ name: 'read' }), undefined)
   assert.equal(f.guards[0]({ name: 'mcp__chrome_devtools__navigate_page' }), undefined)
   assert.match(f.guards[0]({ name: 'bash' }), /only permits its browser and file tool allow list/)
   assert.match(f.guards[0]({ name: 'run_code' }), /only permits its browser and file tool allow list/)
-})
-
-test('the PTC variant leaves the executor to the PTC preset and admits run_code', () => {
-  const f = fixture(ALLOWED, { ptc: true })
-  assert.equal(f.guards.length, 1)
-  // The PTC executor owns the one executor slot in this scope.
-  assert.equal(f.executorSets(), 0)
-  assert.equal(f.guards[0]({ name: 'run_code' }), undefined)
-  assert.equal(f.guards[0]({ name: 'apply_patch' }), undefined)
-  assert.match(f.guards[0]({ name: 'bash' }), /only permits its browser and file tool allow list/)
 })
 
 test('the file tools are never part of the deny set', () => {
@@ -231,9 +221,9 @@ test('a rejected mask is reported and never escapes the refresh callback', () =>
   apply({
     logger: { warn(message) { warnings.push(message) }, info() {} },
     tools: {
-      setExecutor: () => () => {},
+      setRoot: () => () => {},
       guard: () => () => {},
-      schemas: () => [{ name: 'mcp__chrome_devtools__navigate_page' }, { name: 'bash' }],
+      getAll: () => [{ name: 'mcp__chrome_devtools__navigate_page' }, { name: 'bash' }],
       restrict() { attempts += 1; throw new Error('unknown global tool') },
     },
     systemPrompt: {

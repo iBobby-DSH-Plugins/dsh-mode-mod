@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import { bindScopeParent, createScope } from '@deepseek-ai/dsh-scope'
 import SystemPrompt, { PERSONA_SUFFIX_SECTION, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
@@ -19,12 +22,15 @@ const SESSION = 'session-11111111-2222-3333-4444-555555555555'
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
 
 /**
- * Real rc.2 prompt registry and assembler. The preset and agent scopes use the
+ * Real prompt registry and assembler. The preset and agent scopes use the
  * same native scope mechanism as agentPresets.recompose; a stand-in persona
  * suffix at the real anchor order stands in for @deepseek-ai/dsh-persona.
  */
 async function setup() {
   const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionData)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   const mint = async (key, parent) => {
     let scope
@@ -89,7 +95,7 @@ function host(agentScope) {
   }
 }
 
-test('the real rc.2 assembler renders persona suffix, goal, then communication, and leaves it out on other presets', async () => {
+test('the real assembler renders persona suffix, goal, then communication, and leaves it out on other presets', async () => {
   const h = await setup()
   const f = host(h.agentScope)
   try {

@@ -88,7 +88,7 @@
    the menu.
    Served by
    `GET /api/mode-mod/state`, `POST /api/mode-mod/goal`, and
-   `POST /api/mode-mod/project` (loopback + same-origin only).
+   `POST /api/mode-mod/project` (authenticated owner on loopback, with browser origin checks).
 4. **System prompt management (Settings → 系统提示词管理)** — a settings
    section that lists the built-in presets (read-only) and lets you add,
    edit, and delete your own. Each custom preset carries a one-line
@@ -143,7 +143,7 @@
    `preset-cordis`: the source-reference persona suffix and PTC tool
    presentation. `tools/verify-template.mjs` compares the overlay with the selected checkout; the repository development instructions own its allowed differences.
 8. **资料搜索 mode (browser plus file research)** — `presets/web-research.patch.yml`
-   inserts `preset-web-research` (id `web-research`, order 5, display name
+   inserts `preset-web-research` (id `web-research`, order 6, display name
    资料搜索). The preset mounts a research persona, the standard compaction
    group, the file tool row, and this package's `web-research-toolset` row
    (`src/web-research.ts`). The web composition disables the shared fs root
@@ -157,11 +157,8 @@
    (`mcp__chrome_devtools__*` minus `upload_file`) plus the four file tools
    (`read`, `write`, `edit`, `apply_patch`), and the preset mounts
    `@deepseek-ai/dsh-tool-fs` itself because the web composition disables the
-   shared fs root rows. The host restriction can only name global tools and it
-   masks inherited registrations, so an allow mask would also hide that
-   preset-scope fs row; the deny mask hides unrelated globals, while the
-   executor's `describe()` and the guard keep the model-facing boundary on the
-   exact allow list. Local uploads stay out; page-level JavaScript is available
+   shared fs root rows. The registry filters both lookup and enumeration,
+   while a scoped guard rejects calls outside the allow list. Local uploads stay out; page-level JavaScript is available
    through `evaluate_script`. The profiling/debugging tools (performance
    traces, heap snapshots, screencast, logpoints, Lighthouse, CSS inspection)
    are not listed either: a research session can navigate, read, interact, run
@@ -170,18 +167,16 @@
    browser tool file arguments are not the mode's save channel. Return browser
    results inline and save them through the session's file tools inside the
    working directory. Report denied writes instead of probing other locations.
-   The sibling preset `web-research-ptc` (资料整理, order 6) mounts the same
-   persona text, fs row, compaction group, and mask, plus
-   `@deepseek-ai/dsh-tool-executor-ptc`. Its mask row runs with `ptc: true`:
-   it leaves the executor slot to PTC and admits the reserved `run_code`
-   transport through the guard. All 27 allowed tools stay callable from the
-   program. The preset's scoped `system-prompt/assemble` hook replaces only
-   the executor's `tools:sdk` text with a TypeScript quick reference: the six
-   Chrome tools list_pages/new_page/select_page/navigate_page/evaluate_script/
+   The sibling preset `web-research-ptc` (资料整理, order 7) mounts the same
+   persona text, fs row, compaction group, and mask. With `ptc: true` the mask
+   mounts the host's `PtcToolRegistry` from `@deepseek-ai/dsh-tool-registry-ptc`.
+   The guard admits `run_code` and the 27 permitted bindings. The registry
+   renders a TypeScript quick reference from the current step's bindings:
+   the six Chrome tools list_pages/new_page/select_page/navigate_page/evaluate_script/
    take_snapshot, plus read/write. It omits tools not admitted to the current
    step and takes pageId presence and optionality from each Chrome tool's live
    schema. Other common arguments are curated and should be checked against
-   Chrome MCP and file-tool schemas when upgrading. The hook leaves tool
+   Chrome MCP and file-tool schemas when upgrading. The renderer leaves tool
    bindings, approval, and other modes untouched; it stops applying on a
    switch away from the preset.
    The short data-writing recipe tells the model to keep one program: extract
@@ -192,13 +187,11 @@
    search, PTC `run_code`, web search/fetch, subagent/workflow, skills, goals,
    todo, present, plugin manager, MCP resource helpers, codegraph,
    external_subagent — is masked for these sessions only; other modes keep
-   their full tool lists. Native restrictions preserve an Agent's own tool
-   registrations, so the same row selects a thin `NativeToolExecutor` subclass:
-   its `describe()` projects only the 27 allowed names into the final model
-   request. A preset-owned monotonic guard rejects calls outside that allow
+   their full tool lists. The native and PTC registries filter the included source
+   so even Agent-owned registrations must pass the same allow list. A preset-owned monotonic guard rejects calls outside that allow
    list, including Agent-owned tools registered after the preset mounts. Native code
    still owns execution, approval, scheduling, cancellation and results. Scope
-   rebind on preset switching selects/restores the corresponding executor and
+   rebind on preset switching selects/restores the corresponding registry and
    guard without changing the Agent-owned registrations. Because the
    profile's Chrome DevTools MCP row can register after the bundle patch, the
    mask recomputes on `tools/change`: a newly connected server's
@@ -227,7 +220,7 @@
    suppresses it in bulk here. The mask's same-name registrations still cannot
    hide agent-scope sections. A preset restriction likewise cannot name
    agent-owned tools: the compact SDK omits them unless they are among its
-   eight names, the native executor filters by the allow list, and the guard
+   eight names, the native registry filters by the allow list, and the guard
    denies any call outside the allow list in both modes.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
@@ -358,7 +351,7 @@ pnpm check
 node tools/verify-template.mjs /absolute/path/to/deepseek-harness
 ```
 
-The latest compatibility check targeted DSH `0.2.2-rc.2` with source review, focused contracts, Host/Client type checks and real Web acceptance with all 14 local plugins. Web acceptance covered Creator persona/PTC (`run_code` declared; `interrupt_agent` absent), Utility selected while native mode remained Standard, and the final research adapter request having no tools without a browser MCP server after cold restore, with native and legacy MCP entries coexisting. The research browser backend has since moved from Playwright MCP to Chrome DevTools MCP (`mcp__chrome_devtools__*`); automated regressions cover the new allow list and the compact SDK. A separate isolated smoke test on DSH 0.2.2-rc.5 and Chrome DevTools MCP 1.15.0 ran both research paths with a real headless Chrome: the PTC program wrote two pages of data with one file call and returned only a row count; the native tools worked after a preset switch. This is not a GUI or live model test. Desktop interaction and online model/provider accounts remain untested. Use the matching release checkout rather than assuming newer master has the same preset. The verifier compares conditional expressions as data and checks the native PTC executor row as well as the remaining Creator rows.
+Use the DSH 0.3.0-rc.1 checkout for template comparison. The verifier parses conditional expressions without evaluating them and checks that Creator adds exactly one enabled PTC root.
 
 The default mode for a profile is configured by `agent-preset-registry`; `defaultGoal` in this plugin's bundle patch sets the independent goal default. Installation and updates use the [README](../README.md).
 
@@ -369,4 +362,4 @@ Edit `src/*.ts`; `pnpm build:runtime` regenerates the committed Host modules and
 Use the pinned pnpm version and Node 22.19+ on the Node 22 line or Node 24.11+ for development tools. `pnpm typecheck` checks both environments. `pnpm test` builds a temporary candidate and runs Host, Client and template regressions. `pnpm check:dist` rebuilds without replacing working lib, compares the full generated set, checks the packed entries/maps/resources and installs the tarball in a temporary project. `pnpm check` reuses one candidate build for tests and distribution checks. Installation loads committed JS and never compiles TS or writes a daily Profile during checks.
 
 
-The focused rc.2 research boundary regression is `node --test tests/web-research-runtime.test.mjs tests/web-research.test.mjs` after `pnpm build:runtime`. It uses real rc.2 ToolsService, native and PTC executors, scopes, SystemPrompt and LlmRuntime, including a capture of final `LlmAdapter.stream(options).tools`. It covers initial research, ordinary-fork preset rebind, nested research, late Agent-owned/browser registrations, raw-call rejection, and Standard restoration. It also assembles both PTC SDK variants with a fixture runtime and verifies tool availability, tab routing, preset switching and teardown. The Web acceptance scope above was subsequently verified in the real rc.2 Web runtime with a local scripted adapter; Desktop and online providers remain untested.
+Run `node --test tests/web-research-runtime.test.mjs tests/web-research.test.mjs` after `pnpm build:runtime` for the research boundary. The tests capture adapter tools, exercise scope changes and late registrations, and validate prompt assembly against the current PTC step. The runtime fixture does not execute a browser program.

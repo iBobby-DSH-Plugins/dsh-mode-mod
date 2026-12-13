@@ -2,7 +2,7 @@
 # its PTC sibling web-research-ptc (资料整理).
 #
 # The patch declares two @deepseek-ai/dsh-agent-preset rows after the shipped
-# presets (standard 1, ptc 2, minimal 3, cordis 4), at orders 5 and 6. Both
+# presets (standard 1, chat 2, ptc 3, minimal 4, cordis 5), at orders 6 and 7. Both
 # mount a research persona, the standard compaction group (long browsing
 # sessions accumulate large page snapshots), this package's preset-scope tool
 # mask, and the file tools. The web composition disables the shared fs root
@@ -12,10 +12,10 @@
 # the 23 allow-listed Chrome DevTools tools plus the four file tools (read,
 # write, edit, apply_patch) and nothing else.
 #
-# web-research presents those tools natively. web-research-ptc adds
-# @deepseek-ai/dsh-tool-executor-ptc, so the same allow list is offered as
+# web-research presents those tools natively. web-research-ptc mounts
+# @deepseek-ai/dsh-tool-registry-ptc via the mask row, so the same allow list is offered as
 # bindings inside run_code (the PTC mode); the mask row runs with
-# `ptc: true`, which skips the native executor and lets run_code itself pass
+# `ptc: true`, which skips the native root and lets run_code itself pass
 # the execution guard while every nested tool call stays on the allow list.
 #
 # Neither preset mounts a time-context row, and both suppress optional
@@ -25,7 +25,7 @@
 #
 # The browser itself is the profile's shared Chrome DevTools MCP row
 # (mcp__chrome_devtools__*), not a second server: the allow list can only mask
-# inherited tools; the preset executor and execution guard also cover
+# inherited tools; the preset root and execution guard also cover
 # Agent-owned registrations. An isolated browser instance would reintroduce
 # the excluded unsafe tools. File editing comes from each preset's own fs row,
 # so the same mask owns both halves of the boundary.
@@ -36,7 +36,7 @@
         id: web-research
         name: 资料搜索
         description: 浏览器检索加文件编辑的检索模式
-        order: 5
+        order: 6
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -100,7 +100,7 @@
         id: web-research-ptc
         name: 资料整理
         description: 浏览器检索加文件编辑，工具通过 run_code 提供
-        order: 6
+        order: 7
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -111,9 +111,6 @@
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               applyPatch: true
-          # PTC mode: the same allow list is reached through run_code bindings.
-          - id: tool-executor-ptc
-            name: '@deepseek-ai/dsh-tool-executor-ptc'
           - id: compaction
             name: cordis:group
             group: true
