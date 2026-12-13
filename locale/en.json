@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Mode Mod",
-    "description": "Development-goal presets (built-in research/prototype/utility/host-extension/library/software/agent-runtime plus user-authored custom prompts managed in Settings) with global/project/session defaults, project-level language requirements injected as context, run_code description guidance, the Creator-mode source context, and the browser-plus-file 资料搜索 / 资料整理 (PTC) modes."
+    "description": "Project language requirements, PTC guidance, Creator source context and browser research modes for DeepSeek Harness."
   }
 }

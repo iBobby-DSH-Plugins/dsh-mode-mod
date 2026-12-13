@@ -47,7 +47,7 @@ function editorHarness() {
       }))
     },
   })
-  const primitives = { Menu() {}, IconChevronDownOutlineRegular() {}, IconGoalOutlineRegular() {} }
+  const primitives = { Menu() {}, IconChevronDownOutlineRegular() {} }
   const plugin = registration.factory((id) => {
     assert.ok(id === 'react' || id === '@deepseek-ai/dsh-client-ui-primitives')
     return id === 'react' ? react : primitives

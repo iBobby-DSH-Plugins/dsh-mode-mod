@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "System-prompt-preset (development-goal) dimension layered on any mode, with three-tier defaults, host-injected run_code guidance, and the Creator-mode source context.",
+  "description": "Project language requirements, PTC guidance, Creator source context and browser research modes for DeepSeek Harness.",
   "icon": "./icon.svg",
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
@@ -15,7 +15,6 @@
     "./guidance": "./lib/guidance.js",
     "./web-research": "./lib/web-research.js",
     "./client": "./lib/client.js",
-    "./prompts/*": "./prompts/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -23,7 +22,6 @@
   "files": [
     "lib",
     "src",
-    "prompts",
     "presets",
     "locale",
     "cordis.patch.yml",

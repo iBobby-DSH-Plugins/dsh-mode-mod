@@ -76,7 +76,7 @@ function host(agentScope) {
       listeners.set(event, list)
       return () => {}
     },
-  }, { defaultGoal: 'prototype' })
+  })
   const agent = {
     id: 'communication-agent',
     session: { id: SESSION, header: {} },
@@ -95,7 +95,7 @@ function host(agentScope) {
   }
 }
 
-test('the real assembler renders persona suffix, goal, then communication, and leaves it out on other presets', async () => {
+test('the real assembler renders persona suffix then communication, and leaves it out on other presets', async () => {
   const h = await setup()
   const f = host(h.agentScope)
   try {
@@ -104,11 +104,9 @@ test('the real assembler renders persona suffix, goal, then communication, and l
     const communication = async () => (await f.assemble()).sections.find((section) => section.name === 'mode-mod:communication')
     await settle()
     const order = (await f.assemble()).sections.map((section) => section.name)
-    assert.ok(order.indexOf(PERSONA_SUFFIX_SECTION) < order.indexOf('mode-mod:goal'), order.join(', '))
-    assert.ok(order.indexOf('mode-mod:goal') < order.indexOf('mode-mod:communication'), order.join(', '))
+    assert.ok(order.indexOf(PERSONA_SUFFIX_SECTION) < order.indexOf('mode-mod:communication'), order.join(', '))
     const rendered = await prompt()
-    assert.ok(rendered.indexOf('PERSONA') < rendered.indexOf('# Rapid Prototyping'), rendered)
-    assert.ok(rendered.indexOf('# Rapid Prototyping') < rendered.indexOf('## Communication'), rendered)
+    assert.ok(rendered.indexOf('PERSONA') < rendered.indexOf('## Communication'), rendered)
     // Standard carries no PTC guidance, so the communication style closes the prompt.
     assert.ok(rendered.endsWith(COMMUNICATION_TEXT), rendered)
     assert.equal((await communication()).text, COMMUNICATION_TEXT)

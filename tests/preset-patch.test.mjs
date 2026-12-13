@@ -56,7 +56,7 @@ test('the native preset mounts the fs row, the prompt rows, and the browser tool
   // No time-context row: the mode injects no clock message either.
   assert.equal(names.includes('@deepseek-ai/dsh-time-context'), false)
   // No other model-facing tool plugin (bash, search, web, skill, subagent,
-  // present, goal, todo, plugin manager, PTC) may be mounted here.
+  // present, todo, plugin manager, PTC) may be mounted here.
   for (const name of names.filter((name) => name !== '@deepseek-ai/dsh-tool-fs')) {
     assert.equal(/tool-|command-|skill|present|subagent|workflow/.test(name), false, `tool plugin mounted: ${name}`)
   }

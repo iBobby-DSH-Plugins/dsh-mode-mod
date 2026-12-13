@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { ToolsService } from '@deepseek-ai/dsh-tools'
 
 /**
  * Structural views of the Host agent API this plugin depends on. The hosts
@@ -87,7 +86,6 @@ export interface Agent {
   ctx: {
     effect(fn: () => (() => void), label: string): () => Promise<void>
     get(name: 'systemPrompt'): PromptService | undefined
-    get(name: 'tools'): Pick<ToolsService, 'register'> | undefined
     get(name: 'agentPresets'): { composedPreset(ctx: Agent['ctx']): string } | undefined
   }
 }
@@ -101,7 +99,6 @@ export interface HostContext {
   /** The Host awaits serial creation listeners before releasing initial input. */
   on(name: 'agent/created', fn: (event: AgentEvent) => void | Promise<void>): () => void
   on(name: 'agent/disposed', fn: (event: AgentEvent) => void): () => void
-  on(name: 'tools/change', fn: () => void): () => void
   /** Status transitions; `idle` settles every claim whose step never admitted it. */
   on(name: 'agent/status', fn: (event: { agent: Agent; status: string }) => void): () => void
   /** One message left the inbox into an open turn, before it is admitted to history. */

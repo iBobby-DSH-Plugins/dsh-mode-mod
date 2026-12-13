@@ -23,16 +23,16 @@ test('the mode API owns exact authenticated routes ahead of the shared /api pref
   const call = (path, init) => fetch(ctx.webServer.getOrigin() + '/api/mode-mod/' + path, {
     signal: AbortSignal.timeout(4000), ...init,
   })
-  for (const endpoint of ['state', 'prompts', 'languages']) {
+  for (const endpoint of ['languages']) {
     assert.equal((await call(endpoint)).status, 200, endpoint)
     assert.equal((await call(endpoint, { method: 'POST' })).status, 405)
   }
-  for (const endpoint of ['goal', 'project', 'prompt', 'language', 'language-selection']) {
+  for (const endpoint of ['language', 'language-selection']) {
     assert.equal((await call(endpoint)).status, 405, endpoint)
   }
   peer.principal.kind = 'guest'
-  assert.equal((await call('prompts')).status, 403)
+  assert.equal((await call('languages')).status, 403)
   peer.principal.kind = 'owner'
   await plugin.dispose()
-  assert.equal((await call('prompts')).status, 404)
+  assert.equal((await call('languages')).status, 404)
 })

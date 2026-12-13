@@ -89,11 +89,9 @@ test('guidance reads the live agent registry after the registering context becom
   f.disposeAgent()
 })
 
-test('the communication section follows the live preset and closes the prompt after the goal section', () => {
+test('the communication section follows the live preset and closes the prompt after the persona', () => {
   const f = fixture()
   const communication = f.sections.get('mode-mod:communication')
-  // Persona suffix (50), goal (51), communication (52); guidance sits after the SDK (40).
-  assert.equal(f.sections.get('mode-mod:goal').order, 51)
   assert.equal(communication.order, 52)
   assert.equal(f.sections.get('mode-mod:ptc-guidance').order, 41)
   for (const preset of ['standard', 'ptc', 'cordis']) {
@@ -112,9 +110,8 @@ test('the communication section follows the live preset and closes the prompt af
   f.disposeAgent()
 })
 
-test('a subagent session carries neither the goal nor the communication section', () => {
+test('a subagent session omits the communication section', () => {
   const f = fixture({ parentSession: 'session-parent', origin: 'subagent', delegationDepth: 1 })
-  assert.equal(f.sections.has('mode-mod:goal'), false)
   assert.equal(f.sections.has('mode-mod:communication'), false)
   assert.equal(f.sections.get('mode-mod:ptc-guidance').text(), PTC_GUIDANCE_TEXT)
   f.disposePlugin()
@@ -124,7 +121,7 @@ test('a subagent session carries neither the goal nor the communication section'
 for (const first of ['Plugin', 'Agent']) {
   test(`sections are removed when ${first.toLowerCase()} is disposed first`, () => {
     const f = fixture()
-    assert.equal(f.sections.size, 3)
+    assert.equal(f.sections.size, 2)
     f[`dispose${first}`]()
     assert.equal(f.sections.size, 0)
     f[first === 'Plugin' ? 'disposeAgent' : 'disposePlugin']()

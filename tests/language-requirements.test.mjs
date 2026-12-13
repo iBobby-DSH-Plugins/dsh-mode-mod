@@ -422,7 +422,7 @@ test('a new session receives every selected entry as persistent user context, wi
   assert.equal(live.state.inbox.nextStep.length, 2)
   assert.equal(live.state.status, 'idle')
   // Only the three pre-existing sections exist; nothing language-shaped was added.
-  assert.deepEqual([...live.sections.keys()].sort(), ['mode-mod:communication', 'mode-mod:goal', 'mode-mod:ptc-guidance'])
+  assert.deepEqual([...live.sections.keys()].sort(), ['mode-mod:communication', 'mode-mod:ptc-guidance'])
   for (const section of live.sections.values()) {
     assert.equal(/Rust|Python|language requirement/.test(section.text()), false)
   }
@@ -782,7 +782,7 @@ test('deleting an entry clears every project selection and leaves injected histo
 /* EX-008 / REQ-011: subagents are covered                             */
 /* ------------------------------------------------------------------ */
 
-test('a subagent receives the project selection even though it owns no goal', async () => {
+test('a subagent receives the project selection', async () => {
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
   const subagent = agentFor(SUBAGENT, {
@@ -797,8 +797,7 @@ test('a subagent receives the project selection even though it owns no goal', as
 
   assert.equal(subagent.sent.length, 1)
   assert.equal(subagent.sent[0].message.source.entryId, ENTRY_A)
-  // The goal and communication sections remain top-level only.
-  assert.equal(subagent.sections.has('mode-mod:goal'), false)
+  // The communication section remains top-level only.
   assert.equal(subagent.sections.has('mode-mod:communication'), false)
   assert.equal(subagent.sections.has('mode-mod:ptc-guidance'), true)
 })
