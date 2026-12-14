@@ -207,7 +207,7 @@ pnpm check
 node tools/verify-template.mjs /absolute/path/to/deepseek-harness
 ```
 
-Use the DSH 0.3.0-rc.1 checkout for template comparison. The verifier parses conditional expressions without evaluating them and checks that Creator adds exactly one enabled PTC root.
+Use the DSH 0.3.0-rc.2 checkout for template comparison. The verifier parses conditional expressions without evaluating them and checks that Creator adds exactly one enabled PTC root.
 
 The default mode for a profile is configured by `agent-preset-registry`. Installation and updates use the [README](../README.md).
 
