@@ -204,3 +204,58 @@ test('native execution guard blocks undeclared owned calls and is removed by pre
     assert.equal(runs, 1)
   } finally { await h.ctx.fiber.dispose() }
 })
+
+// A tool's guidance registers a same-named section in the registering scope.
+// dsh-subagent registers this per-Agent tool, so a preset-scope shadow cannot
+// replace its tool:subagent section; the research row must clear the assembled
+// text through the real host waterfall in both modes.
+function guidedSubagent(h) {
+  return {
+    ...h.tool('subagent'),
+    guidance: {
+      section: 'tool:subagent',
+      order: 'TOOL_SUBAGENT',
+      text: 'Start independent delegations together; coordinate edits and collect results.',
+    },
+  }
+}
+
+test('both research presets clear Agent-owned tool:subagent guidance through the real assembly waterfall', async () => {
+  const h = await setup()
+  try {
+    h.ctx.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
+    const ordinaryPtc = await h.mint({ id: 'ordinary-ptc' })
+    await ordinaryPtc.scope.ctx.plugin(PtcRegistry)
+    const ptcResearch = await h.mint({ id: 'web-research-ptc' })
+    await ptcResearch.scope.ctx.plugin(Research, { ptc: true })
+
+    const standard = await h.mint({ id: 'guided-standard' }, h.standard.key)
+    const native = await h.mint({ id: 'guided-native' }, h.research.key)
+    const ptcAgent = await h.mint({ id: 'guided-ptc' }, ptcResearch.key)
+    const ordinaryPtcAgent = await h.mint({ id: 'guided-ordinary-ptc' }, ordinaryPtc.key)
+    // Register only in each Agent's own scope; the preset does not own these.
+    standard.scope.ctx.tools.register(guidedSubagent(h))
+    native.scope.ctx.tools.register(guidedSubagent(h))
+    ptcAgent.scope.ctx.tools.register(guidedSubagent(h))
+    ordinaryPtcAgent.scope.ctx.tools.register(guidedSubagent(h))
+
+    const subagentText = async (key) => (await h.assemble(key)).sections
+      .find(section => section.name === 'tool:subagent')?.text
+    assert.match(await subagentText(standard.key), /independent delegations/)
+    assert.match(await subagentText(ordinaryPtcAgent.key), /independent delegations/)
+    assert.equal(await subagentText(native.key), '')
+    assert.equal(await subagentText(ptcAgent.key), '')
+
+    // The preset-scoped waterfall listener reaches descendant Agent scopes too.
+    const nested = await h.mint({ id: 'guided-nested' }, native.key)
+    nested.scope.ctx.tools.register(guidedSubagent(h))
+    assert.equal(await subagentText(nested.key), '')
+
+    // Rebinding away from the research preset restores the Agent-owned text;
+    // binding back suppresses it again.
+    native.binding.rebind(h.standard.key)
+    assert.match(await subagentText(native.key), /independent delegations/)
+    native.binding.rebind(h.research.key)
+    assert.equal(await subagentText(native.key), '')
+  } finally { await h.ctx.fiber.dispose() }
+})

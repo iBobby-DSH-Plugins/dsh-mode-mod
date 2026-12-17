@@ -38,6 +38,14 @@ const MCP_SECTION_PREFIX = 'mcp:'
 const RESOURCE_SECTION = 'mcp-resource-servers'
 
 /**
+ * Delegation guidance written by the host tool-subagent plugin and by
+ * Agent-owned subagent tools. A tool registered in an Agent's own scope also
+ * registers its guidance section there, which a preset-scope empty shadow
+ * cannot replace; clear the rendered text in this preset's waterfall instead.
+ */
+const SUBAGENT_SECTION = 'tool:subagent'
+
+/**
  * Prompt sections that describe deployment machinery this mode cannot use:
  * desktop present/file-link guidance (the mode has no present tool) and the
  * harness checkout / Web GUI developer orientation
@@ -212,6 +220,17 @@ export function apply(ctx: Context, config: Config = {}): void {
   // carry their own names and stay on the allow list.
   const releaseGuard = ctx.tools.guard(execution => (ptc && execution.name === RUN_CODE) || ALLOWED_TOOLS.includes(execution.name)
     ? undefined : 'This research preset only permits its browser and file tool allow list.')
+  // Agent-owned tools can register a same-named section in a nearer scope than
+  // this preset's shadows. Their rendered delegation text is still cleared in
+  // every assembly whose scope descends from this preset; other mode scopes
+  // never receive this listener.
+  const offAssemble = ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+    const assembly = await next()
+    for (const section of assembly.sections) {
+      if (section.name === SUBAGENT_SECTION) section.text = ''
+    }
+    return assembly
+  })
   // Mount a single root in this preset, retaining the host pipeline and
   // the native PTC transport's step snapshot, events and cleanup.
   const releaseRoot = ptc
@@ -280,6 +299,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   ctx.effect(() => () => {
     disposed = true
     offChange?.()
+    offAssemble?.()
     releaseRoot()
     releaseGuard()
     lift?.()

@@ -40,8 +40,13 @@ function fixture(initial, config) {
     tools,
     systemPrompt,
     on(event, fn) {
-      handlers.set(event, fn)
-      return () => { handlers.delete(event) }
+      const listeners = handlers.get(event) ?? new Set()
+      listeners.add(fn)
+      handlers.set(event, listeners)
+      return () => {
+        listeners.delete(fn)
+        if (listeners.size === 0) handlers.delete(event)
+      }
     },
     effect(fn) { disposers.push(fn()) },
   }
@@ -55,7 +60,15 @@ function fixture(initial, config) {
     contexts,
     guards,
     rootSets: () => rootSets,
-    change: () => handlers.get('tools/change')?.(),
+    listeners: (event) => handlers.get(event)?.size ?? 0,
+    change: () => { for (const listener of [...(handlers.get('tools/change') ?? [])]) listener() },
+    assemble: async (assembly) => {
+      const listeners = [...(handlers.get('system-prompt/assemble') ?? [])]
+      const run = (index) => index === listeners.length
+        ? Promise.resolve(assembly)
+        : listeners[index](assembly, {}, () => run(index + 1))
+      return run(0)
+    },
     dispose: () => { for (const dispose of [...disposers].reverse()) dispose?.() },
   }
 }
@@ -201,12 +214,34 @@ test('the required working-directory context stays visible for file paths', () =
   assert.equal(f.contexts.size, 0)
 })
 
+test('the preset assemble waterfall clears only the tool:subagent section text', async () => {
+  const f = fixture([...ALLOWED, 'bash'])
+  assert.equal(f.listeners('system-prompt/assemble'), 1)
+  const assembly = {
+    sections: [
+      { name: 'tool:read', order: 1100, text: 'Read files with read.' },
+      { name: 'tool:subagent', order: 2800, text: 'Start independent delegations together.' },
+      { name: 'mcp:chrome_devtools', order: 3100, text: 'Browser instructions.' },
+    ],
+    contexts: [],
+    variables: {},
+  }
+  const result = await f.assemble(assembly)
+  assert.equal(result, assembly)
+  assert.equal(result.sections.find(section => section.name === 'tool:subagent').text, '')
+  assert.equal(result.sections.find(section => section.name === 'tool:read').text, 'Read files with read.')
+  assert.equal(result.sections.find(section => section.name === 'mcp:chrome_devtools').text, 'Browser instructions.')
+  f.dispose()
+  assert.equal(f.listeners('system-prompt/assemble'), 0)
+})
+
 test('disposing the row lifts the mask, removes the shadows, and stops reacting to registry changes', () => {
   const f = fixture([...ALLOWED, 'mcp__codegraph__codegraph_explore'])
   f.dispose()
   assert.equal(f.lifts.length, 1)
   assert.equal(f.sections.size, 0)
   assert.equal(f.contexts.size, 0)
+  assert.equal(f.listeners('system-prompt/assemble'), 0)
   f.names.push('bash')
   f.change()
   assert.equal(f.filters.length, 1)

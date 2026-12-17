@@ -94,14 +94,24 @@
    stay visible, and other modes keep every section unchanged.
    Prompt text a plugin registers on the **agent** scope cannot be shadowed
    from a preset scope: the nearest scope wins, and re-registering the same
-   name in that scope is a duplicate error. `dsh-subagent` therefore publishes
+   name in that scope is a duplicate error. The research row therefore also
+   registers a preset-scoped `system-prompt/assemble` waterfall listener that
+   clears the effective `tool:subagent` section's `text` for every
+   assembly whose scope descends from this preset, after the host assembles
+   its sections. This covers both the built-in delegation tools and the
+   Agent-owned `subagent` tool that `dsh-subagent` registers in the Agent's
+   own scope; a same-name preset shadow cannot hide that nearer registration.
+   The listener changes only this section's text, leaves the tool declarations
+   and other sections untouched, and stops applying for other modes or after
+   the Agent leaves the preset or the row is disposed. `dsh-subagent` publishes
    its named-profile catalog as an optional context entry
    (`dsh-subagent:profiles`), not a section, so `includeRuntimeContext: false`
-   suppresses it in bulk here. The mask's same-name registrations still cannot
-   hide agent-scope sections. A preset restriction likewise cannot name
-   agent-owned tools: the compact SDK omits them unless they are among its
-   eight names, the native registry filters by the allow list, and the guard
-   denies any call outside the allow list in both modes.
+   suppresses it in bulk here. Apart from the `tool:subagent` listener, the
+   preset-scope empty shadows still cannot hide agent-scope sections. A preset
+   restriction likewise cannot name agent-owned tools: the compact SDK omits
+   them unless they are among its eight names, the native registry filters by
+   the allow list, and the guard denies any call outside the allow list in
+   both modes.
    The persona sets `includeRuntimeContext: false`, which suppresses every
    optional runtime-context entry (sandbox policy, approval policy, checkout,
    GUI URL); the required `working-directory:current` entry stays visible
