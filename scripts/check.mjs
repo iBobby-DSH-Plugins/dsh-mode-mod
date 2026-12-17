@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { createRequire } from 'node:module'
+import { load as loadYaml } from 'js-yaml'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const mode = process.argv[2] ?? 'all'
@@ -33,6 +34,25 @@ try {
    const expected = files(join(candidate, 'lib'))
    assert.deepEqual(files(join(root, 'lib')), expected, 'generated file set differs; run pnpm build:runtime')
    for (const file of expected) assert.deepEqual(readFileSync(join(root, 'lib', file)), readFileSync(join(candidate, 'lib', file)), `stale lib/${file}`)
+   // Check the built prompts and the generated persona block against their Markdown sources.
+   const { promptDefines } = await import(pathToFileURL(join(candidate, 'scripts/prompt-markdown.mjs')).href)
+   const definitions = promptDefines()
+   const guidance = await import(pathToFileURL(join(candidate, 'lib/guidance.js')).href)
+   for (const [exportName, defineName] of [
+     ['PTC_GUIDANCE_TEXT', '__PROMPT_PTC_GUIDANCE__'],
+     ['COMMUNICATION_TEXT', '__PROMPT_COMMUNICATION__'],
+     ['RESEARCH_PTC_GUIDANCE_TEXT', '__PROMPT_RESEARCH_PTC_GUIDANCE__'],
+   ]) {
+     assert.equal(guidance[exportName], JSON.parse(definitions[defineName]), `compiled prompt mismatch: ${exportName}`)
+   }
+   const generatedPreset = 'presets/web-research.patch.yml'
+   const expectedPersona = JSON.parse(definitions.__PROMPT_RESEARCH_PERSONA__)
+   assert.deepEqual(readFileSync(join(root, generatedPreset)), readFileSync(join(candidate, generatedPreset)), `stale ${generatedPreset}; run pnpm build:runtime`)
+   const presetRows = loadYaml(readFileSync(join(candidate, generatedPreset), 'utf8'))[0].insert
+   for (const id of ['preset-web-research', 'preset-web-research-ptc']) {
+     const persona = presetRows.find(row => row.id === id).config.plugins.find(plugin => plugin.id === 'persona').config.prefix
+     assert.equal(persona, expectedPersona, `preset persona mismatch: ${id}`)
+   }
    const pkg = JSON.parse(readFileSync(join(candidate, 'package.json'), 'utf8'))
    for (const name of ['prepare', 'prepack', 'preinstall', 'install', 'postinstall', 'prepublish', 'build']) assert.ok(!pkg.scripts?.[name], `installation build hook: ${name}`)
    // Pack the actual candidate without suppressing lifecycle scripts.
@@ -42,6 +62,7 @@ try {
    run('tar', ['-xzf', join(scratch, report.filename), '-C', unpacked, '--strip-components=1'], root)
    const packedFiles = files(unpacked)
    for (const file of expected) assert.ok(packedFiles.includes('lib/' + file), `not packed: lib/${file}`)
+   assert.deepEqual(readFileSync(join(unpacked, generatedPreset)), readFileSync(join(candidate, generatedPreset)), `packed generated file differs: ${generatedPreset}`)
    for (const declared of pkg.files ?? []) {
      if (declared.includes('*')) continue
      const input = join(candidate, declared)

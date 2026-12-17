@@ -17,14 +17,13 @@
  * @module @local/dsh-mode-mod/guidance
  */
 
+// Static prompt text lives in prompts/*.md; tsdown define bundles the reflowed text.
+declare const __PROMPT_PTC_GUIDANCE__: string
+declare const __PROMPT_COMMUNICATION__: string
+declare const __PROMPT_RESEARCH_PTC_GUIDANCE__: string
+
 /** The guidance text, one paragraph, placed beside the PTC SDK bindings. */
-export const PTC_GUIDANCE_TEXT = 'Tool-call argument reminder for run_code: its own '
-  + '`code` and `description` arguments are both required on every run_code call '
-  + 'itself. Nested tool calls inside the program (for example a bash call) have their own '
-  + 'separate `description` arguments; supplying one there never satisfies run_code, and '
-  + 'an omitted top-level `description` rejects the whole call before the program runs. '
-  + 'Set timeouts only on individual tool calls inside run_code; omit run_code.timeoutMs '
-  + 'so the configured outer default applies. Inner-tool deadlines and user cancellation still apply.'
+export const PTC_GUIDANCE_TEXT = __PROMPT_PTC_GUIDANCE__
 
 /**
  * Built-in coding presets that carry the communication-style section: the
@@ -38,11 +37,7 @@ export const COMMUNICATION_PRESETS: ReadonlySet<string> = new Set(['standard', '
  * Communication style for the built-in coding modes, one section right after
  * the persona suffix of each top-level agent.
  */
-export const COMMUNICATION_TEXT = [
-  '## Communication',
-  '',
-  'Use direct, natural, and precise language. Avoid repetition, filler, unnecessary contrasts, and excessive qualifications. Omit irrelevant information and treat what the user can reasonably infer from the task, context, established rules, and normal expectations as implicit, including routine compliance and expected non-actions. Explicitly report material deviations from those expectations and information necessary to understand, evaluate, verify, or act on the result. Minimize cognitive load without sacrificing technical precision, necessary detail, or work quality.',
-].join('\n')
+export const COMMUNICATION_TEXT = __PROMPT_COMMUNICATION__
 
 /**
  * The communication-style text for one preset.
@@ -67,15 +62,7 @@ export const RESEARCH_PTC_PRESET = 'web-research-ptc'
  * it gets the one pattern that matters instead of the full PTC syntax
  * reminder. Keep this text tight — a small model reads it alongside the SDK.
  */
-export const RESEARCH_PTC_GUIDANCE_TEXT = [
-  'PTC recipe for this mode: keep one run_code program per task.',
-  '- Only run_code is directly callable; call the browser and file tools inside it as tools.<name>(args).',
-  '- Extract page rows with tools.mcp__chrome_devtools__evaluate_script and keep them in a program variable.',
-  '- Loop the pages, accumulate everything in that variable, then save once with a single tools.write call at the end; a relative path such as "out.csv" lands in the session working directory.',
-  '- Pass data inside the program. Do not log the full rows or retype them into later calls; log at most a count or a tiny sample.',
-  '- One simple program that extracts, accumulates, and writes is enough; complex PTC is not needed.',
-  '- `code` and `description` are both required on run_code. Put timeouts on individual tool calls and omit run_code.timeoutMs.',
-].join('\n')
+export const RESEARCH_PTC_GUIDANCE_TEXT = __PROMPT_RESEARCH_PTC_GUIDANCE__
 
 /**
  * The PTC guidance text for one preset.
