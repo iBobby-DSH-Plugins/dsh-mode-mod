@@ -27,3 +27,7 @@ For Desktop, first launch it once, quit it, then use its bundled CLI with `--pro
 ## Documentation
 
 [Behavior and development reference](docs/behavior.md) covers language requirements, persistence, API routes, Creator integration, and source-check commands. `cordis.patch.yml` owns the PTC timeout configuration; `presets/creator-cordis.patch.yml` owns the Creator overlay; `presets/web-research.patch.yml` declares the 资料搜索 preset and `src/web-research.ts` owns its preset-scope tool mask.
+
+## License
+
+This repository's original code and documentation are licensed under [MITNC-1.0](LICENSE).

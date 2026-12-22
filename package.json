@@ -2,6 +2,7 @@
   "name": "@local/dsh-mode-mod",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "description": "Project language requirements, PTC guidance, Creator source context and browser research modes for DeepSeek Harness.",
   "icon": "./icon.svg",
@@ -27,6 +28,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
+    "LICENSE",
     "docs"
   ],
   "dsh": {
