@@ -1,3 +1,4 @@
+import { registerDevelopmentGoals } from './client/development-goals.js';
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 import * as React from 'react';
 import type { LanguageEntry, LanguageState } from './protocol.js';
@@ -681,7 +682,8 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				order: 1030,
 				label: () => L.languageManagerTitle,
 			}, LanguageManagerSection));
+			registerDevelopmentGoals(ctx);
 		}
 
 export { apply, toggleLanguageSelection };
-export const inject = ['slots'];
+export const inject = ['slots', 'remote', 'remote.goals'];

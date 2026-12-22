@@ -1,4 +1,6 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { installDevelopmentGoals } from './development-goals.js'
+import { jsonResponse as json, readJsonBody as parseBody } from './http.js'
+import type { IncomingMessage } from 'node:http'
 import type {
   HostContext, Agent, PromptService, PromptSection, Route, SessionEventView, SessionProjectionHandle,
 } from './host-contract.js'
@@ -15,7 +17,7 @@ import {
 export const name = 'mode-mod'
 
 /** The preset registry reads composition; the web server mounts the API; the registry lists agents for reconciliation; the projection registry maintains delivered-marker state. */
-export const inject = ['agentPresets', 'webServer', 'agents', 'sessionProjections']
+export const inject = ['agentPresets', 'agents', 'sessionProjections']
 
 /**
  * Source kind carried by every injected language-requirement message. It is
@@ -152,42 +154,15 @@ function isLocalBrowserRequest(req: IncomingMessage) {
   try { return new URL(origin).hostname === hostname } catch { return false }
 }
 
-/** Write one JSON response. */
-function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
-  res.end(JSON.stringify(body))
+async function readJsonBody(req: IncomingMessage, limit = 16 * 1024) {
+  const result = await parseBody(req, limit)
+  if (!result.ok) throw Object.assign(new Error(result.error), { code: result.status === 413 ? 'body-too-large' : 'invalid-body' })
+  if (!result.value || typeof result.value !== 'object' || Array.isArray(result.value)) throw new Error('invalid body')
+  return result.value as Record<string, unknown>
 }
 
-/**
- * Read a capped JSON request body.
- * @param req - the incoming request.
- * @param limit - the maximum accepted byte count.
- * @returns the parsed body.
- */
-function readJsonBody(req: IncomingMessage, limit = 16 * 1024) {
-  return new Promise<Record<string, unknown>>((resolve, reject) => {
-    let size = 0
-    const chunks: Buffer[] = []
-    req.on('data', (chunk) => {
-      size += chunk.length
-      if (size > limit) {
-        const error = new Error('body too large') as Error & { code: string }
-        error.code = 'body-too-large'
-        reject(error)
-        req.destroy()
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      try { resolve(chunks.length === 0 ? {} : JSON.parse(Buffer.concat(chunks).toString('utf8'))) }
-      catch (error) { reject(error) }
-    })
-    req.on('error', reject)
-  })
-}
-
-export function apply(ctx: HostContext) {
+export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
+  const developmentRoutes = installDevelopmentGoals(ctx, { defaultGoal: config.defaultGoal ?? 'prototype' })
   const sessions = new Map<string, { agent: Agent; cwd?: string }>()
 
   /* ------------------------------------------------------------------
@@ -317,6 +292,26 @@ export function apply(ctx: HostContext) {
       agent.send(createLanguageMessage(entry), 'next-step', false)
     }
   }
+
+  // A verified continuation can replace the entire working history.
+  // Restore current selections only, directly in the admitted batch. Never
+  // wake the session or replay an unselected or superseded requirement.
+  ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
+    const decision = await next()
+    if (decision.kind !== 'enter' || step !== 1 || !messages.some(m => m.source?.kind === 'goal')) return decision
+    const current = agent.session.deriveMessages()
+    if (current.at(-1)?.source?.kind !== 'compact-checkpoint') return decision
+    const root = languageRootOf(agent)
+    if (root === undefined) return decision
+    const known = new Set([...current, ...decision.messages].map(languageMessageKey))
+    const selected = languageProjects.projects[root] ?? []
+    const additions = selected.flatMap(id => {
+      const entry = languageEntries.entries.find(item => item.id === id)
+      if (!entry || !deliverableLanguageEntry(entry) || known.has(entry.id + ':' + entry.deliveryId)) return []
+      return [createLanguageMessage(entry)]
+    })
+    return additions.length ? { ...decision, messages: [...decision.messages, ...additions] } : decision
+  })
 
   /**
    * Queue one delivery pass for an agent. Creation awaits this promise before
@@ -481,8 +476,8 @@ export function apply(ctx: HostContext) {
     }
   }, 'mode-mod: language delivery')
 
-  // 3. The same-origin API for the browser half.
-  ctx.effect(() => {
+  // 3. A headless host can still render presets without the optional browser API.
+  ctx.inject(['webServer'], web => web.effect(() => {
     /* ---- Project language requirements ------------------------------- */
 
     /**
@@ -625,13 +620,13 @@ export function apply(ctx: HostContext) {
       },
     }
     const endpoints = [
-      languagesRoute, languageRoute, languageSelectionRoute,
+      languagesRoute, languageRoute, languageSelectionRoute, ...developmentRoutes,
     ]
     const disposers: (() => void)[] = []
     const release = () => { for (const dispose of disposers.splice(0)) dispose() }
     try {
       for (const route of endpoints) {
-        disposers.push(ctx.webServer.register({
+        disposers.push(web.webServer.register({
           kind: 'exact',
           auth: 'required',
           path: route.path,
@@ -654,5 +649,5 @@ export function apply(ctx: HostContext) {
       throw error
     }
     return release
-  }, 'mode-mod: routes')
+  }, 'mode-mod: routes'))
 }

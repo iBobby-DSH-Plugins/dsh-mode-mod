@@ -34,6 +34,7 @@ export interface SessionEventView {
 
 /** The session surface the delivery engine reads. */
 export interface AgentSession {
+  deriveMessages(): readonly InboxMessage[]
   id: string
   header: { cwd?: string; origin?: string; parentSession?: unknown; isSeeded?: boolean; delegationDepth?: number }
 }
@@ -93,7 +94,10 @@ export interface PromptSection { name: string; order: number; text(context?: { a
 export interface PromptService { section(section: PromptSection): () => void; getSectionOrder(name: string): number }
 export interface Route { method: string; path: string; handler(req: IncomingMessage, res: ServerResponse): Promise<void> }
 export interface AgentEvent { agent: Agent }
+type StepDecision = { kind: 'enter'; messages: InboxMessage[] } | { kind: 'reject' }
 export interface HostContext {
+  on(name: 'agent/pre-step', fn: (event: AgentEvent & { step: number; messages: InboxMessage[] },
+    next: () => Promise<StepDecision>) => Promise<StepDecision>): () => void
   logger: { warn(message: string): void; info(message: string): void }
   effect(fn: () => (() => void), label: string): unknown
   /** The Host awaits serial creation listeners before releasing initial input. */
@@ -108,5 +112,7 @@ export interface HostContext {
   get(name: 'agents'): { list(): Agent[] } | undefined
   /** The projection registry that maintains derived session state. */
   get(name: 'sessionProjections'): SessionProjectionService | undefined
-  webServer: Pick<import('@deepseek-ai/dsh-host-webserver').WebServer, 'register'>
+  inject(keys: ['webServer'], callback: (web: Pick<HostContext, 'effect'> & {
+    webServer: Pick<import('@deepseek-ai/dsh-host-webserver').WebServer, 'register'>
+  }) => void): unknown
 }

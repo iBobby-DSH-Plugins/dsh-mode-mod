@@ -134,6 +134,7 @@ function host(agents = [], { projections = projectionsFixture() } = {}) {
   const effects = []
   const ctx = {
     logger: { info() {}, warn() {} },
+    inject(_keys, run) { run(this) },
     webServer: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path) } },
     get: (name) => (name === 'agents' ? { list: () => agents }
       : name === 'sessionProjections' ? projections.service : undefined),
@@ -151,6 +152,10 @@ function host(agents = [], { projections = projectionsFixture() } = {}) {
   apply(ctx)
   return {
     routes,
+    async preStep(event) {
+      const [handler] = listeners.get('agent/pre-step')
+      return handler(event, async () => ({ kind: 'enter', messages: event.messages }))
+    },
     effects,
     projections,
     emit(event, ...args) {
@@ -422,7 +427,7 @@ test('a new session receives every selected entry as persistent user context, wi
   assert.equal(live.state.inbox.nextStep.length, 2)
   assert.equal(live.state.status, 'idle')
   // Only the three pre-existing sections exist; nothing language-shaped was added.
-  assert.deepEqual([...live.sections.keys()].sort(), ['mode-mod:communication', 'mode-mod:ptc-guidance'])
+  assert.deepEqual([...live.sections.keys()].sort(), ['goal-verifier:goal', 'mode-mod:communication', 'mode-mod:ptc-guidance'])
   for (const section of live.sections.values()) {
     assert.equal(/Rust|Python|language requirement/.test(section.text()), false)
   }
@@ -997,4 +1002,21 @@ test('the language routes stay loopback and same-origin only', async () => {
   assert.equal((await callRoute(plugin.routes.get('/api/mode-mod/languages'), { url: '/api/mode-mod/languages', headers: crossSite })).status, 403)
   assert.equal((await callRoute(plugin.routes.get('/api/mode-mod/language'), { body: { action: 'create', entry: { title: 'x' } }, headers: crossSite })).status, 403)
   assert.equal((await callRoute(plugin.routes.get('/api/mode-mod/language-selection'), { body: { session: LIVE, ids: [] }, headers: crossSite })).status, 403)
+})
+
+test('a fresh Goal handoff restores only selected language instructions once without waking the agent', async () => {
+  const h = home()
+  seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Current requirement'), entryRow(ENTRY_B, 'Python', 'Unselected')],
+    projects: { [CWD]: [ENTRY_A] } })
+  const { agent, sent } = agentFor(LIVE, { cwd: CWD })
+  const plugin = host()
+  await plugin.serial('agent/created', { agent })
+  agent.session.deriveMessages = () => [{ source: { kind: 'compact-checkpoint' } }]
+  const event = { agent, step: 1, messages: [{ source: { kind: 'goal' } }] }
+  const result = await plugin.preStep(event)
+  assert.equal(result.messages.length, 2)
+  assert.equal(result.messages[1].source.entryId, ENTRY_A)
+  assert.equal((await plugin.preStep({ ...event, messages: result.messages })).messages.length, 2)
+  assert.equal((await plugin.preStep({ ...event, step: 2 })).messages.length, 1)
+  assert.equal(sent.length, 1)
 })

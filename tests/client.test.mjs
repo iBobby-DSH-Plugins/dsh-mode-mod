@@ -22,12 +22,12 @@ function client(react = React) {
   })
   assert.equal(registration.id, '@local/dsh-mode-mod')
   const plugin = registration.factory(id => { assert.ok(id in table, `unexpected module: ${id}`); return table[id] })
-  assert.deepEqual(Array.from(plugin.inject), ['slots'])
+  assert.deepEqual(Array.from(plugin.inject), ['slots', 'remote', 'remote.goals'])
   plugin.apply({ slots: {
     inject(name, register) { register() },
     register(options, component) { entries.push({ options, component }); return () => {} },
   } })
-  return { calls, entries, plugin }
+  return { calls, entries: entries.slice(0, 3), plugin }
 }
 
 test('built Client keeps the native hero, header and settings registrations', () => {

@@ -187,6 +187,9 @@
      project that selects the entry (append-only: the old text stays); deleting
      an entry clears it from every project selection and keeps injected
      history. A project with no selection injects nothing.
+   - A Goal handoff replaces the working history. On that fresh step the plugin
+     restores only the current project selections missing from the new context.
+     This does not wake a session or replay formerly selected text.
    - Served by `GET /api/mode-mod/languages`,
      `POST /api/mode-mod/language` (create/update/delete) and
      `POST /api/mode-mod/language-selection` (replace one project's selection),

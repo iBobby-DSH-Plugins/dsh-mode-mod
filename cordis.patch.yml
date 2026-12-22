@@ -3,6 +3,8 @@
 - insert:
     - id: mode-mod
       name: '@local/dsh-mode-mod'
+      config:
+        defaultGoal: prototype
 
 # run_code (PTC) default and maximum timeout: one day. The base
 # bundle carries the ptc-runtime row with no config; this id-targeted override

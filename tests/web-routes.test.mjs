@@ -30,9 +30,22 @@ test('the mode API owns exact authenticated routes ahead of the shared /api pref
   for (const endpoint of ['language', 'language-selection']) {
     assert.equal((await call(endpoint)).status, 405, endpoint)
   }
+  const preset = (path, init) => fetch(ctx.webServer.getOrigin() + '/api/goal-verifier/' + path, {
+    signal: AbortSignal.timeout(4000), ...init,
+  })
+  for (const path of ['state', 'prompts']) {
+    assert.equal((await preset(path)).status, 200)
+    assert.equal((await preset(path, { method: 'POST' })).status, 405)
+  }
+  for (const path of ['goal', 'project', 'prompt']) assert.equal((await preset(path)).status, 405)
+  assert.equal((await preset('goal', { method: 'POST', body: 'null' })).status, 400)
+  assert.equal((await preset('prompt', { method: 'POST', body: 'x'.repeat(256 * 1024 + 1) })).status, 413)
   peer.principal.kind = 'guest'
+  assert.equal((await preset('prompts')).status, 403)
+  assert.equal((await preset('goal', { method: 'POST' })).status, 403)
   assert.equal((await call('languages')).status, 403)
   peer.principal.kind = 'owner'
   await plugin.dispose()
+  assert.equal((await preset('prompts')).status, 404)
   assert.equal((await call('languages')).status, 404)
 })

@@ -7,7 +7,7 @@ import { generateResearchPreset } from './research-preset.mjs'
 rmSync('lib', { recursive: true, force: true })
 await build({
   define: promptDefines(),
-  entry: ["src/index.ts", "src/store.ts", "src/guidance.ts", "src/errors.ts", "src/web-research.ts"], outDir: 'lib', root: 'src', unbundle: true,
+  entry: ["src/index.ts", "src/development-goals.ts", "src/preset-store.ts", "src/presets.ts", "src/http.ts", "src/store.ts", "src/guidance.ts", "src/errors.ts", "src/web-research.ts"], outDir: 'lib', root: 'src', unbundle: true,
   platform: 'node', format: 'esm', outExtensions: () => ({ js: '.js' }), target: 'node22', sourcemap: true,
   clean: false, dts: false, deps: { neverBundle: [/.*/] },
 })

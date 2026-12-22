@@ -135,3 +135,18 @@ test('the Creator plan-mode prompt stays folded within 80 columns with the same 
     assert.ok(lines[index].length <= 80, `presets/creator-cordis.patch.yml:${index + 1} exceeds 80 columns`)
   }
 })
+
+test('all development presets and the switch header are built from Markdown', async () => {
+  const { ACTIVE_PRESET_HEADER, GOALS, loadGoalTexts } = await import('../lib/presets.js')
+  const texts = loadGoalTexts()
+  assert.equal(ACTIVE_PRESET_HEADER, compiled('prompts/active-preset-header.md'))
+  assert.equal(new Set(GOALS.map(goal => goal.id)).size, 9)
+  for (const goal of GOALS) {
+    assert.equal(typeof goal.goalOk, 'boolean')
+    assert.equal(goal.file, goal.id + '.md')
+    const source = read('prompts/' + goal.file)
+    assert.equal(reflow(source, 80), source)
+    assert.equal(texts[goal.id], reflow(source).trim())
+  }
+  assert.match(texts['audit-coordinator'], /general-audit/)
+})

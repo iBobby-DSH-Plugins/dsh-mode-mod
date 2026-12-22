@@ -34,6 +34,7 @@ function fixture(header = {}) {
       if (!active) throw new Error('cannot get required service "agentPresets" in inactive context')
       return registry
     },
+    inject(_keys, run) { run(this) },
     webServer: { register: () => () => {} },
     // Language delivery is not exercised here; the projection seam is a no-op fake.
     get: (name) => (name === 'agents' ? { list: () => [] }
@@ -121,7 +122,8 @@ test('a subagent session omits the communication section', () => {
 for (const first of ['Plugin', 'Agent']) {
   test(`sections are removed when ${first.toLowerCase()} is disposed first`, () => {
     const f = fixture()
-    assert.equal(f.sections.size, 2)
+    assert.equal(f.sections.size, 3)
+    assert.equal(f.sections.get('goal-verifier:goal').order, 51)
     f[`dispose${first}`]()
     assert.equal(f.sections.size, 0)
     f[first === 'Plugin' ? 'disposeAgent' : 'disposePlugin']()

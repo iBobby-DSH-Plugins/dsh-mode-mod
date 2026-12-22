@@ -65,6 +65,7 @@ function host(agentScope) {
       if (!active) throw new Error('cannot get required service "agentPresets" in inactive context')
       return registry
     },
+    inject(_keys, run) { run(this) },
     webServer: { register: () => () => {} },
     // Language delivery is not exercised here; the projection seam is a no-op fake.
     get: (name) => (name === 'agents' ? { list: () => [] }
