@@ -43,7 +43,7 @@ const RESOURCE_SECTION = 'mcp-resource-servers'
  * registers its guidance section there, which a preset-scope empty shadow
  * cannot replace; clear the rendered text in this preset's waterfall instead.
  */
-const SUBAGENT_SECTION = 'tool:subagent'
+const HIDDEN_TOOL_SECTIONS = new Set(['tool:subagent', 'computer-use:dsh-cua'])
 
 /**
  * Prompt sections that describe deployment machinery this mode cannot use:
@@ -221,13 +221,13 @@ export function apply(ctx: Context, config: Config = {}): void {
   const releaseGuard = ctx.tools.guard(execution => (ptc && execution.name === RUN_CODE) || ALLOWED_TOOLS.includes(execution.name)
     ? undefined : 'This research preset only permits its browser and file tool allow list.')
   // Agent-owned tools can register a same-named section in a nearer scope than
-  // this preset's shadows. Their rendered delegation text is still cleared in
+  // this preset's shadows. Their delegation and computer-use guidance is still cleared in
   // every assembly whose scope descends from this preset; other mode scopes
   // never receive this listener.
   const offAssemble = ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
     const assembly = await next()
     for (const section of assembly.sections) {
-      if (section.name === SUBAGENT_SECTION) section.text = ''
+      if (HIDDEN_TOOL_SECTIONS.has(section.name)) section.text = ''
     }
     return assembly
   })

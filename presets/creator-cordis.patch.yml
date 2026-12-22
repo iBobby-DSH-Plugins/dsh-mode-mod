@@ -1,4 +1,4 @@
-# Creator overlay for DSH 0.3.0-rc.2 with source guidance and a PTC root.
+# Creator overlay for DSH 0.3.0-rc.4 with source guidance and a PTC root.
 - id: preset-cordis
   config:
     id: cordis

@@ -3,7 +3,7 @@
  * shipped cordis preset declaration of a DeepSeek Harness checkout.
  *
  * Usage: node tools/verify-template.mjs [path-to-checkout]
- * (default: ../reference/worktree/0.3.0-rc.2). Exits non-zero on drift so it can
+ * (default: ../reference/worktree/0.3.0-rc.4). Exits non-zero on drift so it can
  * run before shipping a plugin update; on drift, rebuild
  * presets/creator-cordis.patch.yml from the newer checkout's
  * packages/bundle/web-app/presets/cordis.patch.yml, keeping exactly two
@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 
-const checkout = process.argv[2] ?? resolve(import.meta.dirname, '..', '..', 'reference', 'worktree', '0.3.0-rc.2')
+const checkout = process.argv[2] ?? resolve(import.meta.dirname, '..', '..', 'reference', 'worktree', '0.3.0-rc.4')
 const shippedPath = resolve(checkout, 'packages/bundle/web-app/presets/cordis.patch.yml')
 const overlayPath = resolve(import.meta.dirname, '..', 'presets', 'creator-cordis.patch.yml')
 const require = createRequire(resolve(checkout, 'package.json'))

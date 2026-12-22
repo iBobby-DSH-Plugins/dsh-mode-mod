@@ -239,6 +239,15 @@ test('both research presets clear Agent-owned tool:subagent guidance through the
     ptcAgent.scope.ctx.tools.register(guidedSubagent(h))
     ordinaryPtcAgent.scope.ctx.tools.register(guidedSubagent(h))
 
+    for (const a of [standard, native, ptcAgent]) {
+      a.scope.ctx.tools.register(h.tool('cua_run_code'))
+      a.scope.ctx.systemPrompt.section({ name: 'computer-use:dsh-cua', order: 3000, text: 'Desktop controls' })
+    }
+    const cuaText = async key => (await h.assemble(key)).sections.find(s => s.name === 'computer-use:dsh-cua')?.text
+    assert.equal(await cuaText(standard.key), 'Desktop controls')
+    assert.equal(await cuaText(native.key), '')
+    assert.equal(await cuaText(ptcAgent.key), '')
+    assert.ok(!(await h.names(native.key)).includes('cua_run_code'))
     const subagentText = async (key) => (await h.assemble(key)).sections
       .find(section => section.name === 'tool:subagent')?.text
     assert.match(await subagentText(standard.key), /independent delegations/)
@@ -254,6 +263,7 @@ test('both research presets clear Agent-owned tool:subagent guidance through the
     // Rebinding away from the research preset restores the Agent-owned text;
     // binding back suppresses it again.
     native.binding.rebind(h.standard.key)
+    assert.equal(await cuaText(native.key), 'Desktop controls')
     assert.match(await subagentText(native.key), /independent delegations/)
     native.binding.rebind(h.research.key)
     assert.equal(await subagentText(native.key), '')

@@ -4,7 +4,7 @@ Supplies system-prompt presets, project-level language requirements injected as 
 
 ## Compatibility
 
-Verified: DSH 0.3.0-rc.2 (source review and automated checks). Desktop testing is still pending.
+Verified: DSH 0.3.0-rc.4 (source review and automated checks). Desktop testing is still pending.
 
 ## Features
 
