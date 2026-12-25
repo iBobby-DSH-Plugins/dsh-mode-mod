@@ -2,7 +2,7 @@ import { installDevelopmentGoals } from './development-goals.js'
 import { jsonResponse as json, readJsonBody as parseBody } from './http.js'
 import type { IncomingMessage } from 'node:http'
 import type {
-  HostContext, Agent, PromptService, PromptSection, Route, SessionEventView, SessionProjectionHandle,
+  HostContext, Agent, InboxMessage, PromptService, PromptSection, Route, SessionEventView, SessionProjectionHandle,
 } from './host-contract.js'
 import { errorDetails } from './errors.js'
 import { randomUUID } from 'node:crypto'
@@ -257,69 +257,92 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
     return keys
   }
 
-  /**
-   * Deliver every selected requirement the session has neither committed nor
-   * been handed, in selection order. Each pass re-scans the real history and
-   * inbox and checks unresolved claims to suppress cross-pass duplicates.
-   * @param agent - the target agent.
-   */
+  /** Share ordering and deduplication between first input and mid-turn changes. */
+  const missingLanguages = (agent: Agent, batch: readonly InboxMessage[] = [], handoff?: readonly InboxMessage[]) => {
+    const root = languageRootOf(agent)
+    if (root === undefined || deliveredMarkers === undefined) return []
+    const selected = languageProjects.projects[root] ?? []
+    if (selected.length === 0) return []
+    const known = languagePendingKeys(agent.inbox)
+    for (const key of claimedKeysFor(agent.session.id)) known.add(key)
+    // A Goal handoff has replaced working history, so old delivery markers no longer apply.
+    if (handoff === undefined) {
+      for (const key of deliveredMarkers.stateOf(agent.session)) known.add(key)
+    }
+    for (const message of [...(handoff ?? []), ...batch]) {
+      const key = languageMessageKey(message)
+      if (key !== undefined) known.add(key)
+    }
+    const byId = new Map(languageEntries.entries.map(entry => [entry.id, entry]))
+    return selected.flatMap(id => {
+      const entry = byId.get(id)
+      if (!entry || !deliverableLanguageEntry(entry)) return []
+      const key = entry.id + ':' + entry.deliveryId
+      if (known.has(key)) return []
+      known.add(key)
+      return [createLanguageMessage(entry)]
+    })
+  }
+
+  // Only a running agent needs a quiet next-step input for a mid-turn change.
   const deliverLanguages = async (agent: Agent) => {
     await languageHydration
-    // Never read the projection before its registration settled.
     await projectionReady
-    if (languageAgents.get(agent.session.id) !== agent) return
-    if (languageAwaitingIdle.has(agent.session.id)) return
-    if (typeof agent.send !== 'function') return
-    const root = languageRootOf(agent)
-    if (root === undefined) return
-    const selected = languageProjects.projects[root] ?? []
-    if (selected.length === 0) return
-    if (deliveredMarkers === undefined) return
-    const byId = new Map(languageEntries.entries.map((entry) => [entry.id, entry]))
-    // The projection already folds the full stored log, fork-inherited prefix
-    // included; a cold read folds it lazily on first touch.
-    const delivered = deliveredMarkers.stateOf(agent.session)
-    const pending = languagePendingKeys(agent.inbox)
-    const claimed = claimedKeysFor(agent.session.id)
-    for (const id of selected) {
-      const entry = byId.get(id)
-      if (entry === undefined || !deliverableLanguageEntry(entry)) continue
-      const key = entry.id + ':' + entry.deliveryId
-      if (delivered.includes(key) || pending.has(key) || claimed.has(key)) continue
-      // The single Host verb: next-step, never waking. Busy agents claim it at
-      // their nearest step boundary; idle agents keep it durable until the next
-      // waking message claims the whole next-step batch ahead of its own turn.
-      agent.send(createLanguageMessage(entry), 'next-step', false)
+    if (languageAgents.get(agent.session.id) !== agent || languageAwaitingIdle.has(agent.session.id)) return
+    if (agent.status !== 'running' || typeof agent.send !== 'function') return
+    for (const message of missingLanguages(agent)) {
+      if (agent.status !== 'running') break
+      agent.send(message, 'next-step', false)
     }
   }
 
-  // A verified continuation can replace the entire working history.
-  // Restore current selections only, directly in the admitted batch. Never
-  // wake the session or replay an unselected or superseded requirement.
+  const trackLanguageClaim = (agent: Agent, message: InboxMessage) => {
+    const key = languageMessageKey(message)
+    if (key !== undefined) languageClaims.set(languageClaimId(agent.session.id, message.id), { agentId: agent.session.id, key })
+  }
+
+  // Wait for real input and an accepted step. Runtime context alone must never start a model call.
   ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
     const decision = await next()
-    if (decision.kind !== 'enter' || step !== 1 || !messages.some(m => m.source?.kind === 'goal')) return decision
-    const current = agent.session.deriveMessages()
-    if (current.at(-1)?.source?.kind !== 'compact-checkpoint') return decision
-    const root = languageRootOf(agent)
-    if (root === undefined) return decision
-    const known = new Set([...current, ...decision.messages].map(languageMessageKey))
-    const selected = languageProjects.projects[root] ?? []
-    const additions = selected.flatMap(id => {
-      const entry = languageEntries.entries.find(item => item.id === id)
-      if (!entry || !deliverableLanguageEntry(entry) || known.has(entry.id + ':' + entry.deliveryId)) return []
-      return [createLanguageMessage(entry)]
-    })
-    return additions.length ? { ...decision, messages: [...decision.messages, ...additions] } : decision
+    if (decision.kind !== 'enter' || step !== 1 || messages.length === 0) return decision
+    if (!decision.messages.some(message => message.source?.kind !== 'runtime-context'
+      && message.source?.kind !== LANGUAGE_SOURCE_KIND)) return decision
+    await languageHydration
+    await projectionReady
+    try {
+      const current = messages.some(message => message.source?.kind === 'goal') ? agent.session.deriveMessages() : undefined
+      const handoff = current?.at(-1)?.source?.kind === 'compact-checkpoint' ? current : undefined
+      const additions = missingLanguages(agent, decision.messages, handoff)
+      if (!additions.length) return decision
+      // A settings change can race the interval between admission and user/message.
+      for (const message of additions) trackLanguageClaim(agent, message)
+      return { ...decision, messages: handoff ? [...decision.messages, ...additions] : [...additions, ...decision.messages] }
+    } catch (error) {
+      ctx.logger.warn('mode-mod: preparing language requirements failed: ' + (errorDetails(error).message ?? error))
+      return decision
+    }
   })
 
-  /**
-   * Queue one delivery pass for an agent. Creation awaits this promise before
-   * the Host releases the first waking input; mid-session triggers stay detached.
-   * @param agent - the target agent.
-   * @param reason - the trigger, for diagnostics only.
-   */
+  /** Withdraw legacy quiet deliveries without disturbing other pending work or committed history. */
+  const withdrawIdleLanguages = (agent: Agent) => {
+    const inbox = agent.inbox
+    if (!inbox || agent.status !== 'idle') return
+    // An interrupted claim can return to next-turn even though it was sent to next-step.
+    for (const message of [...inbox.nextStep, ...(inbox.nextTurn ?? [])]) {
+      if (agent.status !== 'idle') break
+      if (languageMessageKey(message) === undefined) continue
+      try { inbox.remove(message.id) } catch (error) {
+        ctx.logger.warn('mode-mod: withdrawing queued language requirement failed: ' + (errorDetails(error).message ?? error))
+      }
+    }
+  }
+
+  /** Serialize delivery of changes made during a running turn. */
   const queueLanguageDelivery = (agent: Agent, reason: string) => {
+    if (agent.status !== 'running') {
+      withdrawIdleLanguages(agent)
+      return
+    }
     const sessionId = agent.session.id
     const previous = languageDeliveryTails.get(sessionId) ?? Promise.resolve()
     const run = previous.then(() => deliverLanguages(agent)).catch((error) => {
@@ -330,14 +353,14 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
     return run
   }
 
-  /** Queue every live agent whose session resolves to one project root. */
+  /** Reconcile live agents whose session resolves to one project root. */
   const deliverLanguagesInProject = (root: string) => {
     for (const agent of languageAgents.values()) {
       if (languageRootOf(agent) === root) queueLanguageDelivery(agent, 'project selection')
     }
   }
 
-  /** Queue the live agents of every project that selects one entry (body edit delivery). */
+  /** Reconcile projects that select an edited entry. */
   const deliverEditedLanguage = (entryId: string) => {
     for (const agent of languageAgents.values()) {
       const root = languageRootOf(agent)
@@ -415,9 +438,9 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
   // 2. Language-requirement delivery: created/resumed agents, status settles,
   // claim tracking, and reconciliation of agents that predate this fiber.
   ctx.effect(() => {
-    const register = (agent: Agent, reason = 'agent/created') => {
+    const register = (agent: Agent) => {
       languageAgents.set(agent.session.id, agent)
-      return queueLanguageDelivery(agent, reason)
+      return queueLanguageDelivery(agent, 'agent/created')
     }
     const offCreated = ctx.on('agent/created', ({ agent }) => register(agent))
     const offDisposed = ctx.on('agent/disposed', ({ agent }) => {
@@ -430,19 +453,13 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
     const offStatus = ctx.on('agent/status', ({ agent, status }) => {
       if (status !== 'idle') return
       languageAwaitingIdle.delete(agent.session.id)
-      // A turn settled. A claim it never admitted is gone for good (cancelled
-      // batch or rejected step), so clearing the window here is what lets the
-      // next pass restore a requirement that never reached history.
+      // Discard uncommitted claims so the next real input can retry them.
       for (const [messageId, claim] of languageClaims) {
         if (claim.agentId === agent.session.id) languageClaims.delete(messageId)
       }
-      queueLanguageDelivery(agent, 'idle settle')
+      withdrawIdleLanguages(agent)
     })
-    const offClaimed = ctx.on('agent/inbox/claimed', ({ agent, message }) => {
-      const key = languageMessageKey(message)
-      if (key === undefined) return
-      languageClaims.set(languageClaimId(agent.session.id, message.id), { agentId: agent.session.id, key })
-    })
+    const offClaimed = ctx.on('agent/inbox/claimed', ({ agent, message }) => trackLanguageClaim(agent, message))
     const offSession = ctx.on('session/event', (session, event) => {
       if (event?.type !== 'user/message') return
       if (languageMessageKey(event.data) === undefined) return
@@ -461,7 +478,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
         languageAwaitingIdle.add(agent.session.id)
         continue
       }
-      void register(agent, 'load reconciliation')
+      void register(agent)
     }
     return () => {
       offCreated?.()
@@ -516,7 +533,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
       },
     }
     /* Create/update/delete one language entry. An update whose normalized body
-     * actually changed is delivered to every live agent
+     * actually changed is queued for running agents
      * of a project that selects the entry; an unchanged save delivers nothing. */
     const languageRoute: Route = {
       method: 'POST',
@@ -577,7 +594,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
       },
     }
     /* Replace one project's multi-selection. Both picker seats use this route:
-     * additions deliver to every live agent of the project; removals deliver
+     * running agents receive changes immediately; removals deliver
      * nothing and never delete committed context. */
     const languageSelectionRoute: Route = {
       method: 'POST',

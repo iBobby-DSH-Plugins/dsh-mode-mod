@@ -75,6 +75,15 @@ function agentFor(sessionId, header, { status = 'idle', history = [], inbox } = 
     history: [...history],
     inbox: { nextStep: [...(inbox?.nextStep ?? [])], nextTurn: [...(inbox?.nextTurn ?? [])] },
   }
+  state.inbox.remove = (id) => {
+    for (const queue of [state.inbox.nextStep, state.inbox.nextTurn]) {
+      const index = queue.findIndex(item => item.id === id)
+      if (index < 0) continue
+      queue.splice(index, 1)
+      return true
+    }
+    return false
+  }
   const sent = []
   const agent = {
     id: 'agent-' + sessionId,
@@ -152,9 +161,9 @@ function host(agents = [], { projections = projectionsFixture() } = {}) {
   apply(ctx)
   return {
     routes,
-    async preStep(event) {
+    async preStep(event, decision = { kind: 'enter', messages: event.messages }) {
       const [handler] = listeners.get('agent/pre-step')
-      return handler(event, async () => ({ kind: 'enter', messages: event.messages }))
+      return handler(event, async () => decision)
     },
     effects,
     projections,
@@ -242,6 +251,16 @@ function keysOf(sent) {
   return sent.map(({ message }) => message.source.entryId)
 }
 
+const userInput = { id: 'first-user', role: 'user', source: { kind: 'user' } }
+
+async function firstInput(plugin, fixture) {
+  setStatus(plugin, fixture, 'running')
+  const decision = await plugin.preStep({ agent: fixture.agent, step: 1, messages: [userInput] })
+  assert.equal(decision.kind, 'enter')
+  assert.equal(decision.messages.at(-1), userInput)
+  return decision.messages.slice(0, -1)
+}
+
 /* ------------------------------------------------------------------ */
 /* REQ-001: global entries                                             */
 /* ------------------------------------------------------------------ */
@@ -307,7 +326,7 @@ test('the project selection is stored per project and shared by every entry poin
   const a = (await createEntry(plugin, { title: 'Rust', prompt: 'Rust rules' })).body.entries[0]
   const b = (await createEntry(plugin, { title: 'Python', prompt: 'Python rules' })).body.entries[1]
   await settle()
-  // The two earlier passes saw no selection; a fresh agent gets nothing yet.
+  // Creating entries does not send a message.
   assert.equal(live.sent.length, 0)
 
   const selected = await select(plugin, LIVE, [a.id, b.id])
@@ -344,7 +363,7 @@ test('the project selection is stored per project and shared by every entry poin
 /* ------------------------------------------------------------------ */
 
 for (const origin of ['session', 'subagent']) {
-  test(`awaited creation holds ${origin} first input behind language hydration`, async (t) => {
+  test(`${origin} waits for language hydration at first input without queuing at creation`, async (t) => {
     const h = home()
     seed(h, {
       entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules'), entryRow(ENTRY_B, 'Python', 'Python rules')],
@@ -368,27 +387,20 @@ for (const origin of ['session', 'subagent']) {
       cwd: CWD, ...(origin === 'subagent' ? { origin, parentSession: LIVE, delegationDepth: 1 } : {}),
     })
     const plugin = host()
-    let creationReturned = false
-    const creation = plugin.serial('agent/created', { agent: live.agent }).then(() => { creationReturned = true })
+    await plugin.serial('agent/created', { agent: live.agent })
+    let prepared = false
+    const input = firstInput(plugin, live).then(messages => { prepared = true; return messages })
     try {
       await heldReads
-      // Drain the current event-loop turn while both language reads stay held.
       await new Promise(setImmediate)
-      assert.equal(creationReturned, false, 'Host creation must await the initial delivery promise')
+      assert.equal(prepared, false)
       assert.equal(live.sent.length, 0)
       releaseHydration()
-      await creation
-      assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_B])
-      assert.ok(live.sent.every(({ target, wakeup }) => target === 'next-step' && wakeup === false))
-
-      // The Host releases waking input only after creation, then claims all
-      // next-step input before its first next-turn item (the native ordering).
-      live.state.inbox.nextTurn.push({ id: 'first-user', role: 'user' })
-      const firstClaim = [...live.state.inbox.nextStep.splice(0), ...live.state.inbox.nextTurn.splice(0, 1)]
-      assert.deepEqual(firstClaim.map((message) => message.source?.entryId ?? message.id), [ENTRY_A, ENTRY_B, 'first-user'])
+      assert.deepEqual((await input).map(message => message.source.entryId), [ENTRY_A, ENTRY_B])
+      assert.deepEqual(live.state.inbox.nextStep, [])
     } finally {
       releaseHydration()
-      await creation
+      await input
       await new Promise(setImmediate)
       for (const dispose of plugin.effects) dispose?.()
       readMock.mock.restore()
@@ -409,23 +421,25 @@ test('a new session receives every selected entry as persistent user context, wi
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
 
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_B])
-  for (const { message, target, wakeup } of live.sent) {
-    assert.equal(target, 'next-step')
-    assert.equal(wakeup, false)
+  assert.equal(live.state.status, 'idle')
+  assert.deepEqual(live.state.inbox.nextStep, [])
+  assert.deepEqual(live.state.inbox.nextTurn, [])
+  const additions = await firstInput(plugin, live)
+  assert.deepEqual(additions.map(message => message.source.entryId), [ENTRY_A, ENTRY_B])
+  for (const message of additions) {
     assert.equal(message.role, 'user')
     assert.match(message.id, UUID)
     assert.equal(message.source.kind, SOURCE_KIND)
     assert.equal(message.source.deliveryId, message.source.entryId)
     assert.equal(message.content[0].type, 'text')
+    admit(plugin, live, message)
   }
-  assert.notEqual(live.sent[0].message.id, live.sent[1].message.id)
-  assert.match(live.sent[0].message.content[0].text, /^# Project language requirement: Rust\n\nPrefer explicit error types\.$/)
-  assert.match(live.sent[1].message.content[0].text, /Python\n\nUse type hints\./)
-
-  // The injection is durable pending work (no wake), not a prompt section.
-  assert.equal(live.state.inbox.nextStep.length, 2)
-  assert.equal(live.state.status, 'idle')
+  assert.notEqual(additions[0].id, additions[1].id)
+  assert.equal(additions[0].content[0].text, '# Project language requirement: Rust\n\nPrefer explicit error types.')
+  assert.match(additions[1].content[0].text, /Python\n\nUse type hints\./)
+  setStatus(plugin, live, 'idle')
+  assert.deepEqual(await firstInput(plugin, live), [])
+  assert.deepEqual(live.sent, [])
   // Only the three pre-existing sections exist; nothing language-shaped was added.
   assert.deepEqual([...live.sections.keys()].sort(), ['goal-verifier:goal', 'mode-mod:communication', 'mode-mod:ptc-guidance'])
   for (const section of live.sections.values()) {
@@ -433,11 +447,7 @@ test('a new session receives every selected entry as persistent user context, wi
   }
 })
 
-/* ------------------------------------------------------------------ */
-/* EX-002 / EX-003: busy and idle delivery use the one quiet verb      */
-/* ------------------------------------------------------------------ */
-
-test('a busy and an idle agent both receive next-step input without a wakeup', async () => {
+test('only a busy agent receives a quiet next-step input on selection', async () => {
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')] })
   const busy = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
@@ -452,16 +462,43 @@ test('a busy and an idle agent both receive next-step input without a wakeup', a
   assert.equal(selected.status, 200)
   await settle()
 
-  for (const fixture of [busy, idle]) {
-    assert.equal(fixture.sent.length, 1)
-    assert.equal(fixture.sent[0].target, 'next-step')
-    assert.equal(fixture.sent[0].wakeup, false)
-    assert.equal(fixture.sent[0].message.source.entryId, ENTRY_A)
-  }
-  // Neither path can have used followup/steer: every recorded send is next-step.
-  assert.deepEqual(busy.sent.map(({ target }) => target), ['next-step'])
+  assert.deepEqual(keysOf(busy.sent), [ENTRY_A])
+  assert.equal(busy.sent[0].target, 'next-step')
+  assert.equal(busy.sent[0].wakeup, false)
   assert.equal(busy.state.status, 'running')
   assert.equal(idle.state.status, 'idle')
+  assert.deepEqual(idle.sent, [])
+  assert.deepEqual(idle.state.inbox.nextStep, [])
+  assert.equal((await firstInput(plugin, idle))[0].source.entryId, ENTRY_A)
+})
+
+test('only the latest idle selection and body enter an accepted nonempty turn', async () => {
+  const h = home()
+  seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'old'), entryRow(ENTRY_B, 'Python', 'other')],
+    projects: { [CWD]: [ENTRY_A, ENTRY_B] } })
+  const live = agentFor(LIVE, { cwd: CWD })
+  const plugin = host([live.agent])
+  await updateEntry(plugin, ENTRY_A, { prompt: 'latest' })
+  await select(plugin, LIVE, [ENTRY_A])
+  assert.deepEqual(live.sent, [])
+  const event = { agent: live.agent, step: 1, messages: [userInput] }
+  const runtime = { source: { kind: 'runtime-context' } }
+  for (const decision of [{ kind: 'reject' }, { kind: 'enter', messages: [] }, { kind: 'enter', messages: [runtime] }]) {
+    assert.equal(await plugin.preStep(event, decision), decision)
+  }
+  assert.deepEqual((await plugin.preStep({ ...event, messages: [] })).messages, [])
+  assert.deepEqual((await plugin.preStep({ ...event, step: 2 })).messages, [userInput])
+  const [first] = await firstInput(plugin, live)
+  assert.match(first.content[0].text, /latest/)
+  await select(plugin, LIVE, [ENTRY_A])
+  await settle()
+  assert.deepEqual(live.sent, [], 'reselecting during admission cannot queue a duplicate')
+  setStatus(plugin, live, 'idle')
+  assert.deepEqual(live.state.inbox.nextStep, [])
+  const retry = await firstInput(plugin, live)
+  assert.equal(retry.length, 1)
+  assert.equal(retry[0].source.deliveryId, first.source.deliveryId)
+  assert.notEqual(retry[0].id, first.id)
 })
 
 /* ------------------------------------------------------------------ */
@@ -471,7 +508,7 @@ test('a busy and an idle agent both receive next-step input without a wakeup', a
 test('unselecting a language delivers nothing and keeps the committed context', async () => {
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
-  const live = agentFor(LIVE, { cwd: CWD })
+  const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
   const plugin = host()
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
@@ -499,7 +536,7 @@ test('delivery is suppressed by history, by pending input, or by an unresolved c
     entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')],
     projects: { [CWD]: [ENTRY_A] },
   })
-  const live = agentFor(LIVE, { cwd: CWD })
+  const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
   const plugin = host()
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
@@ -534,7 +571,7 @@ test('delivery is suppressed by history, by pending input, or by an unresolved c
 test('a claim that never lands is released at turn end and self-heals once', async () => {
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
-  const live = agentFor(LIVE, { cwd: CWD })
+  const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
   const plugin = host()
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
@@ -547,12 +584,11 @@ test('a claim that never lands is released at turn end and self-heals once', asy
   await settle()
   assert.equal(live.sent.length, 1, 'still inside the unresolved window')
 
-  // The turn ends: the claim window is decidable and empty, so the missing
-  // requirement is restored exactly once.
   setStatus(plugin, live, 'idle')
   await settle()
-  assert.equal(live.sent.length, 2)
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A, ENTRY_A])
+  assert.deepEqual(keysOf(live.sent), [ENTRY_A])
+  assert.deepEqual(live.state.inbox.nextStep, [])
+  assert.deepEqual((await firstInput(plugin, live)).map(item => item.source.entryId), [ENTRY_A])
   assert.equal(live.state.history.length, 0)
 })
 
@@ -613,17 +649,15 @@ for (const trigger of ['re-select', 'body edit']) {
     assert.equal(live.sent.length, 1, 'every delivery trigger must defer until the unknown claim settles')
     assert.equal(live.state.inbox.nextStep.length, 0)
 
-    // The original preparation completes, then the next idle transition can
-    // reconcile from history and deliver only a genuinely missing changed text.
+    // After the earlier claim lands, only an edited body belongs in the next turn.
     admit(next, live, first)
     setStatus(next, live, 'idle')
     await settle()
-    assert.deepEqual(keysOf(live.sent), trigger === 're-select'
-      ? [ENTRY_A] : [ENTRY_A, ENTRY_A])
-    for (const message of [...live.state.inbox.nextStep]) {
-      claim(next, live, message)
-      admit(next, live, message)
-    }
+    assert.deepEqual(keysOf(live.sent), [ENTRY_A])
+    assert.deepEqual(live.state.inbox.nextStep, [])
+    const additions = await firstInput(next, live)
+    assert.deepEqual(additions.map(item => item.source.entryId), trigger === 're-select' ? [] : [ENTRY_A])
+    for (const message of additions) admit(next, live, message)
     assert.equal(live.state.history.filter((event) => event.data.source.deliveryId === ENTRY_A).length, 1)
     await select(next, LIVE, [ENTRY_A])
     await settle()
@@ -635,14 +669,14 @@ for (const admittedFirst of ['parent', 'fork']) {
   test(`inherited pending copies retain per-session claim guards when ${admittedFirst} admits first`, async () => {
     const h = home()
     seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
-    const parent = agentFor(LIVE, { cwd: CWD })
+    const parent = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
     const plugin = host()
     plugin.emit('agent/created', { agent: parent.agent })
     await settle()
     assert.equal(parent.sent.length, 1)
     const message = parent.sent[0].message
     const fork = agentFor(OTHER, { cwd: CWD, parentSession: LIVE, isSeeded: true }, {
-      inbox: { nextStep: [structuredClone(message)] },
+      status: 'running', inbox: { nextStep: [structuredClone(message)] },
     })
     plugin.emit('agent/created', { agent: fork.agent })
     await settle()
@@ -681,7 +715,7 @@ for (const admittedFirst of ['parent', 'fork']) {
 /* EX-010: cancellation clears the inbox; nothing is marked delivered  */
 /* ------------------------------------------------------------------ */
 
-test('a cancelled pending injection is not marked delivered and is restored on the next settle', async () => {
+test('a cancelled pending injection is not marked delivered and is restored on the next input', async () => {
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
   const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
@@ -696,11 +730,10 @@ test('a cancelled pending injection is not marked delivered and is restored on t
   setStatus(plugin, live, 'idle')
   await settle()
 
-  // Not delivered (no history), so the next idle transition restores it.
   assert.equal(live.state.history.length, 0)
-  assert.equal(live.sent.length, 2)
-  assert.equal(live.sent[1].target, 'next-step')
-  assert.equal(live.sent[1].wakeup, false)
+  assert.equal(live.sent.length, 1)
+  assert.deepEqual(live.state.inbox.nextStep, [])
+  assert.equal((await firstInput(plugin, live))[0].source.entryId, ENTRY_A)
 })
 
 /* ------------------------------------------------------------------ */
@@ -713,7 +746,7 @@ test('editing a body delivers the changed text to selected projects, including A
     entries: [entryRow(ENTRY_A, 'Rust', 'alpha')],
     projects: { [CWD]: [ENTRY_A] },
   })
-  const live = agentFor(LIVE, { cwd: CWD })
+  const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
   const other = agentFor(OTHER, { cwd: OTHER_CWD })
   const plugin = host()
   plugin.emit('agent/created', { agent: live.agent })
@@ -762,7 +795,7 @@ test('deleting an entry clears every project selection and leaves injected histo
     entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules'), entryRow(ENTRY_B, 'Python', 'Python rules')],
     projects: { [CWD]: [ENTRY_A, ENTRY_B] },
   })
-  const live = agentFor(LIVE, { cwd: CWD })
+  const live = agentFor(LIVE, { cwd: CWD }, { status: 'running' })
   const plugin = host()
   plugin.emit('agent/created', { agent: live.agent })
   await settle()
@@ -801,8 +834,8 @@ test('a subagent receives the project selection', async () => {
   plugin.emit('agent/created', { agent: subagent.agent })
   await settle()
 
-  assert.equal(subagent.sent.length, 1)
-  assert.equal(subagent.sent[0].message.source.entryId, ENTRY_A)
+  assert.deepEqual(subagent.sent, [])
+  assert.equal((await firstInput(plugin, subagent))[0].source.entryId, ENTRY_A)
   // The communication section remains top-level only.
   assert.equal(subagent.sections.has('mode-mod:communication'), false)
   assert.equal(subagent.sections.has('mode-mod:ptc-guidance'), true)
@@ -828,26 +861,35 @@ test('a resumed session only gets the entries missing from its history', async (
     },
   }
   const resumed = agentFor(LIVE, { cwd: CWD }, { history: [delivered] })
-  host([resumed.agent])
-  await settle()
-
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
+  const plugin = host([resumed.agent])
+  assert.deepEqual(resumed.sent, [])
+  assert.deepEqual((await firstInput(plugin, resumed)).map(item => item.source.entryId), [ENTRY_B])
 })
 
-test('restart does not re-enqueue an injection that was still pending', async () => {
-  const h = home()
-  seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Rust rules')], projects: { [CWD]: [ENTRY_A] } })
-  const pending = {
-    id: '22222222-3333-4444-8555-666666666666',
-    role: 'user',
-    content: [{ type: 'text', text: 'Rust rules' }],
-    source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A, title: 'Rust' },
-  }
-  const resumed = agentFor(LIVE, { cwd: CWD }, { inbox: { nextStep: [pending] } })
-  host([resumed.agent])
-  await settle()
-  assert.equal(resumed.sent.length, 0)
-})
+for (const trigger of ['reload', 'creation', 'idle']) {
+  test(`legacy language cleanup on ${trigger} preserves other inputs and project settings`, async () => {
+    const h = home()
+    seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'current')], projects: { [CWD]: [ENTRY_A] } })
+    const pending = { id: 'quiet', role: 'user', source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A } }
+    const stale = { id: 'obsolete', source: { ...pending.source, entryId: ENTRY_B } }
+    const other = { id: 'other', source: { kind: 'other-plugin', entryId: ENTRY_A, deliveryId: ENTRY_A } }
+    const resumed = agentFor(LIVE, { cwd: CWD }, {
+      status: trigger === 'idle' ? 'running' : 'idle',
+      inbox: { nextStep: [pending, other, stale], nextTurn: [{ ...pending, id: 'returned' }, userInput] },
+    })
+    const plugin = host(trigger === 'creation' ? [] : [resumed.agent])
+    if (trigger === 'creation') await plugin.serial('agent/created', { agent: resumed.agent })
+    if (trigger === 'idle') {
+      assert.equal(resumed.state.inbox.nextStep.length, 3)
+      setStatus(plugin, resumed, 'idle')
+    }
+    assert.deepEqual(resumed.state.inbox.nextStep, [other])
+    assert.deepEqual(resumed.state.inbox.nextTurn, [userInput])
+    assert.deepEqual(resumed.sent, [])
+    assert.deepEqual(readJson(projectsFile(h)).projects[CWD], [ENTRY_A])
+    assert.deepEqual((await firstInput(plugin, resumed)).map(item => item.source.entryId), [ENTRY_A])
+  })
+}
 
 test('a running agent reconciled at load waits for its next idle transition', async () => {
   const h = home()
@@ -861,8 +903,8 @@ test('a running agent reconciled at load waits for its next idle transition', as
 
   setStatus(plugin, running, 'idle')
   await settle()
-  assert.equal(running.sent.length, 1)
-  assert.equal(running.sent[0].message.source.entryId, ENTRY_A)
+  assert.deepEqual(running.sent, [])
+  assert.equal((await firstInput(plugin, running))[0].source.entryId, ENTRY_A)
 })
 
 /* ------------------------------------------------------------------ */
@@ -893,7 +935,8 @@ test('a fork folds its inherited delivered prefix and only gets the missing entr
 
   // The projection cold-folds the inherited prefix, so ENTRY_A is suppressed
   // and only the genuinely missing entry is delivered.
-  assert.deepEqual(keysOf(fork.sent), [ENTRY_B])
+  assert.deepEqual(fork.sent, [])
+  assert.deepEqual((await firstInput(plugin, fork)).map(item => item.source.entryId), [ENTRY_B])
 })
 
 test('a reloaded plugin cold-reads an existing session and deduplicates', async () => {
@@ -914,13 +957,12 @@ test('a reloaded plugin cold-reads an existing session and deduplicates', async 
   const resumed = agentFor(LIVE, { cwd: CWD }, { history: [committed] })
   const plugin = host([resumed.agent])
   await settle()
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
-
-  // A later pass reads the same projection rather than rescanning history:
-  // the committed marker stays suppressed.
+  assert.deepEqual(resumed.sent, [])
+  const additions = await firstInput(plugin, resumed)
+  assert.deepEqual(additions.map(item => item.source.entryId), [ENTRY_B])
+  admit(plugin, resumed, additions[0])
   setStatus(plugin, resumed, 'idle')
-  await settle()
-  assert.deepEqual(keysOf(resumed.sent), [ENTRY_B])
+  assert.deepEqual(await firstInput(plugin, resumed), [])
 })
 
 test('delivery reads the projection only after registration settles, then catches up', async () => {
@@ -930,15 +972,16 @@ test('delivery reads the projection only after registration settles, then catche
   const projections = projectionsFixture({ gated: true })
   const plugin = host([], { projections })
   plugin.emit('agent/created', { agent: live.agent })
+  const input = firstInput(plugin, live)
   await settle()
 
   assert.equal(projections.reads.length, 0, 'no projection read before registration settles')
   assert.equal(live.sent.length, 0, 'no delivery decision before the projection is ready')
 
   projections.release()
-  await settle()
+  assert.deepEqual((await input).map(message => message.source.entryId), [ENTRY_A])
   assert.ok(projections.reads.length > 0, 'the deferred read catches up after registration')
-  assert.deepEqual(keysOf(live.sent), [ENTRY_A])
+  assert.deepEqual(live.sent, [])
 })
 
 test('plugin teardown releases the delivered-language projection registration', async () => {
@@ -976,7 +1019,8 @@ test('a project with no selection receives nothing, on creation or on selection 
   plugin.emit('agent/created', { agent: live.agent })
   plugin.emit('agent/created', { agent: untouched.agent })
   await settle()
-  assert.equal(live.sent.length, 1)
+  assert.equal((await firstInput(plugin, live)).length, 1)
+  assert.deepEqual(await firstInput(plugin, untouched), [])
   assert.equal(untouched.sent.length, 0)
   assert.equal(untouched.state.inbox.nextStep.length, 0)
 
@@ -1008,7 +1052,8 @@ test('a fresh Goal handoff restores only selected language instructions once wit
   const h = home()
   seed(h, { entries: [entryRow(ENTRY_A, 'Rust', 'Current requirement'), entryRow(ENTRY_B, 'Python', 'Unselected')],
     projects: { [CWD]: [ENTRY_A] } })
-  const { agent, sent } = agentFor(LIVE, { cwd: CWD })
+  const earlier = { type: 'user/message', data: { source: { kind: SOURCE_KIND, entryId: ENTRY_A, deliveryId: ENTRY_A } } }
+  const { agent, sent } = agentFor(LIVE, { cwd: CWD }, { history: [earlier] })
   const plugin = host()
   await plugin.serial('agent/created', { agent })
   agent.session.deriveMessages = () => [{ source: { kind: 'compact-checkpoint' } }]
@@ -1018,5 +1063,5 @@ test('a fresh Goal handoff restores only selected language instructions once wit
   assert.equal(result.messages[1].source.entryId, ENTRY_A)
   assert.equal((await plugin.preStep({ ...event, messages: result.messages })).messages.length, 2)
   assert.equal((await plugin.preStep({ ...event, step: 2 })).messages.length, 1)
-  assert.equal(sent.length, 1)
+  assert.equal(sent.length, 0)
 })

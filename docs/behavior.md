@@ -148,45 +148,30 @@
      the in-session header seat are two registrations of one multi-select
      component over the same backend route; the menu stays open while rows
      toggle and every selected row keeps its check.
-   - **Injection is a persistent user message, never a system-prompt section**:
-     role `user`, a fresh message identity, source kind
-     `mode-mod-language` carrying `entryId`, `entryVersion` and the entry
-     name, and the requirement text as content. It is delivered through the
-     single Host verb `send(message, 'next-step', false)` — the harness
-     `inject()`: a busy agent claims it at its nearest later step boundary; an
-     idle agent keeps it durably pending without waking the driver, and the
-     next waking message's turn claims all next-step input before its own
-     next-turn item, so the requirement enters the same step ahead of the user
-     message at no extra model call. `followup`/`steer` and next-turn delivery
-     are never used, and no prompt section is added or modified anywhere.
-   - **Coverage and dedupe.** Every agent is covered, subagents included. A new
-     or resumed agent is reconciled on creation; agents that predate a hot
-     reload are reconciled through the live agent registry. Delivery is
-     suppressed when the host-only session projection
-     `mode-mod-delivered-languages` already holds `(entryId, deliveryId)`, when
-     the live inbox still pends it, or when a claim for it is unresolved —
-     claimed into an open turn but not yet admitted to history. The projection
-     is a pure synchronous fold over committed session events: its first read
-     of a session cold-folds the full stored log (including a fork's
-     inherited prefix), and the registry then keeps it current as events
-     commit, so a plugin reload over an existing session deduplicates without
-     rescanning history. Registration is awaited at plugin load, and a
-     delivery decision never reads the projection before that registration
-     has settled. A reconciliation inside a claim window defers instead of
-     re-enqueueing; a turn that ends without admitting the claim (a rejected
-     step, or an inbox cleared by cancellation) releases the suppression, and
-     the next idle transition restores the project requirement. A running
-     agent reconciled at plugin load waits for its next idle transition,
-     because a claim that predates the plugin instance cannot be reconstructed
-     from the log. Cancellation can therefore never mark a lost injection as
-     delivered.
-   - **Changes.** Removing a selection delivers nothing and deletes nothing;
-     re-selecting an entry whose delivery ID is already in a session's history
-     delivers nothing there, while a session that never received it still does;
-     editing a body delivers the updated text to every live session of a
-     project that selects the entry (append-only: the old text stays); deleting
-     an entry clears it from every project selection and keeps injected
-     history. A project with no selection injects nothing.
+   - **Delivery on real input.** Creating, resuming or reloading an idle session
+     leaves its inbox free of language requirements. The plugin waits for
+     `agent/pre-step` to accept the first step of a turn with actual input.
+     It prepends the current requirements in selection order to the same batch
+     as the user's message. An empty or rejected step receives nothing.
+     Each requirement is a persistent user message with a fresh identity and
+     a `mode-mod-language` source carrying `entryId`, `deliveryId` and `title`.
+     No extra model call or system-prompt section is needed.
+   - **Changes during a turn.** Selecting a requirement or changing its body
+     while an agent is running uses `send(message, 'next-step', false)` for
+     the next step boundary. On creation, reload and return to idle, the plugin
+     withdraws pending language messages by ID, including older versions and
+     interrupted claims returned to the next-turn queue. This keeps Desktop's
+     quit check from counting them as active work. Other inputs, committed
+     history and project settings stay intact.
+   - **Coverage and deduplication.** Sessions, seeded forks and subagents use
+     the same project selection. The host-only session projection
+     `mode-mod-delivered-languages` tracks committed `(entryId, deliveryId)`
+     pairs, including inherited history. Delivery waits for the stores and
+     projection to load and skips entries already committed, pending, in the
+     admitted batch or claimed during step preparation. A canceled delivery
+     can be retried on the next real input. A body edit supplies a new delivery
+     ID. Deselection or deletion preserves history, and deleting an entry also
+     clears it from project selections.
    - A Goal handoff replaces the working history. On that fresh step the plugin
      restores only the current project selections missing from the new context.
      This does not wake a session or replay formerly selected text.

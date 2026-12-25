@@ -23,6 +23,8 @@ export interface InboxMessage {
 export interface AgentInbox {
   readonly nextStep: readonly InboxMessage[]
   readonly nextTurn?: readonly InboxMessage[]
+  /** Durably cancel one still-pending message by identity. */
+  remove(messageId: string): boolean
 }
 
 /** One durable session event; only user/message data is read here. */
