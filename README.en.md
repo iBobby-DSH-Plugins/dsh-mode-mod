@@ -20,6 +20,8 @@ Pick a prompt preset when starting a session or in its header. During an active 
 
 ![Goal OK in the preset editor](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-mode-mod/main/docs/images/goal-presets.webp)
 
+Project language requirements and default goals follow the current local worktree. Pinned session goals stay unchanged.
+
 ## Beyond the mode picker
 
 | Scope | Usage |

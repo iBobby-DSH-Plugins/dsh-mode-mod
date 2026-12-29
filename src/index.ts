@@ -1,3 +1,4 @@
+import { projectCwd } from './host-contract.js'
 import { installDevelopmentGoals } from './development-goals.js'
 import { jsonResponse as json, readJsonBody as parseBody } from './http.js'
 import type { IncomingMessage } from 'node:http'
@@ -119,6 +120,7 @@ function foldDeliveredLanguageMarker(
   state: DeliveredLanguageMarkers,
   event: SessionEventView,
 ): DeliveredLanguageMarkers {
+  if (event?.type === 'workspace-root/change') return []
   if (event?.type !== 'user/message') return state
   const marker = languageMessageKey(event.data)
   if (marker === undefined || state.includes(marker)) return state
@@ -201,7 +203,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
     let released = false
     projections.register({
       key: DELIVERED_LANGUAGES_PROJECTION,
-      stateVersion: 0,
+      stateVersion: 1,
       stateSchema: DELIVERED_LANGUAGE_MARKERS_SCHEMA,
       init: () => [],
       apply: foldDeliveredLanguageMarker,
@@ -247,7 +249,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
   const languageDeliveryTails = new Map<string, Promise<void>>()
 
   const languageRootOf = (agent: Agent) => {
-    const cwd = agent.session.header.cwd
+    const cwd = projectCwd(ctx, agent)
     return cwd === undefined ? undefined : resolveProjectRoot(cwd)
   }
 
@@ -393,7 +395,7 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
         return
       }
       if (isTopLevel(agent.session.header)) {
-        sessions.set(agent.session.id, { agent, cwd: agent.session.header.cwd })
+        sessions.set(agent.session.id, { agent, get cwd() { return projectCwd(ctx, agent) } })
         // The communication style closes the prompt. The text follows the live
         // composed preset, so a switch into or out of a built-in coding mode
         // reaches the next assembly through this same section; elsewhere it
@@ -461,6 +463,15 @@ export function apply(ctx: HostContext, config: { defaultGoal?: string } = {}) {
     })
     const offClaimed = ctx.on('agent/inbox/claimed', ({ agent, message }) => trackLanguageClaim(agent, message))
     const offSession = ctx.on('session/event', (session, event) => {
+      if (event?.type === 'workspace-root/change') {
+        const agent = languageAgents.get(session.id)
+        const inbox = agent?.inbox
+        if (inbox) for (const item of [...inbox.nextStep, ...(inbox.nextTurn ?? [])]) {
+          if (languageMessageKey(item)) inbox.remove(item.id)
+        }
+        if (agent) queueLanguageDelivery(agent, 'workspace change')
+        return
+      }
       if (event?.type !== 'user/message') return
       if (languageMessageKey(event.data) === undefined) return
       // Admission transfers suppression ownership from the claim to history.

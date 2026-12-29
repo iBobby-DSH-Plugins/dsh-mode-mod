@@ -20,6 +20,8 @@ https://github.com/iBobby-DSH-Plugins/dsh-mode-mod.git
 
 ![预设编辑器中的 Goal OK 选项](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-mode-mod/main/docs/images/goal-presets.webp)
 
+切换工作树后，项目语言要求和默认目标按当前本地目录读取与设置。已固定的会话目标保持不变。
+
 ## 模式之外还能选什么？
 
 | 范围 | 用法 |

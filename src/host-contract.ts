@@ -111,10 +111,19 @@ export interface HostContext {
   on(name: 'agent/inbox/claimed', fn: (event: { agent: Agent; message: InboxMessage; turn: number }) => void): () => void
   /** Durable session events, used to observe a claimed message landing in history. */
   on(name: 'session/event', fn: (session: AgentSession, event: SessionEventView) => void): () => void
+  get(name: 'workingDirectory'): { get(session: AgentSession): string; host?(session: AgentSession): unknown } | undefined
   get(name: 'agents'): { list(): Agent[] } | undefined
   /** The projection registry that maintains derived session state. */
   get(name: 'sessionProjections'): SessionProjectionService | undefined
   inject(keys: ['webServer'], callback: (web: Pick<HostContext, 'effect'> & {
     webServer: Pick<import('@deepseek-ai/dsh-host-webserver').WebServer, 'register'>
   }) => void): unknown
+}
+
+/** Resolve project settings against the live local checkout, never a remote mirror. */
+export function projectCwd(ctx: HostContext, agent: Agent): string | undefined {
+  const directory = ctx.get('workingDirectory')
+  if (!directory?.get) return agent.session.header.cwd
+  if (directory.host?.(agent.session)) return undefined
+  return directory.get(agent.session)
 }

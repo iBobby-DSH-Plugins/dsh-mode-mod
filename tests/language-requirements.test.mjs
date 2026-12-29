@@ -137,7 +137,7 @@ function projectionsFixture({ gated = false } = {}) {
   return { service, reads, definitions, release: () => release?.() }
 }
 
-function host(agents = [], { projections = projectionsFixture() } = {}) {
+function host(agents = [], { projections = projectionsFixture(), workingDirectory } = {}) {
   const routes = new Map()
   const listeners = new Map()
   const effects = []
@@ -145,7 +145,7 @@ function host(agents = [], { projections = projectionsFixture() } = {}) {
     logger: { info() {}, warn() {} },
     inject(_keys, run) { run(this) },
     webServer: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path) } },
-    get: (name) => (name === 'agents' ? { list: () => agents }
+    get: (name) => (name === 'workingDirectory' ? workingDirectory : name === 'agents' ? { list: () => agents }
       : name === 'sessionProjections' ? projections.service : undefined),
     effect: (fn) => { effects.push(fn()) },
     on: (event, fn) => {
@@ -315,6 +315,20 @@ test('entries are created, updated, listed, and deleted through the store', asyn
 /* ------------------------------------------------------------------ */
 /* REQ-002 / EX-004 / EX-007: project-level multi-selection            */
 /* ------------------------------------------------------------------ */
+
+test('project writes track checkout changes without changing the original root', async () => {
+  const h = home()
+  let current = CWD
+  const live = agentFor(LIVE, { cwd: CWD })
+  const plugin = host([], { workingDirectory: { get: () => current } })
+  plugin.emit('agent/created', { agent: live.agent })
+  await settle()
+  const a = (await createEntry(plugin, { title: 'Rust', prompt: 'Rust rules' })).body.entries[0]
+  current = OTHER_CWD
+  assert.equal((await select(plugin, LIVE, [a.id])).body.projectRoot, OTHER_CWD)
+  assert.deepEqual(readJson(projectsFile(h)).projects[OTHER_CWD], [a.id])
+  assert.equal(readJson(projectsFile(h)).projects[CWD], undefined)
+})
 
 test('the project selection is stored per project and shared by every entry point', async () => {
   const h = home()

@@ -1,3 +1,4 @@
+import { projectCwd } from './host-contract.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Agent, HostContext, PromptSection, PromptService, Route } from './host-contract.js'
 import type { ProjectStore, SessionStore, RetiredPrompt, PromptDocument } from './preset-protocol.js'
@@ -172,7 +173,7 @@ export function installDevelopmentGoals(ctx: HostContext, config: { defaultGoal?
    */
   const freezeSessionGoal = (agent: Agent) => {
     const id = agent.session.id
-    const resolved = inheritedGoal(agent.session.header.cwd)
+    const resolved = inheritedGoal(projectCwd(ctx, agent))
     const value = resolved ?? 'none'
     overridesSnapshot = { ...overridesSnapshot, sessions: { ...overridesSnapshot.sessions, [id]: value } }
     const pending = writeOverride(id, value)
@@ -190,7 +191,7 @@ export function installDevelopmentGoals(ctx: HostContext, config: { defaultGoal?
   const goalFor = (agent: Agent) => {
     const sessionTier = tierGoal(overridesSnapshot.sessions[agent.session.id])
     if (sessionTier !== undefined) return sessionTier
-    if (!hydrated) return inheritedGoal(agent.session.header.cwd)
+    if (!hydrated) return inheritedGoal(projectCwd(ctx, agent))
     return freezeSessionGoal(agent)
   }
 
@@ -226,7 +227,7 @@ export function installDevelopmentGoals(ctx: HostContext, config: { defaultGoal?
         return
       }
       if (isTopLevel(agent.session.header)) {
-        sessions.set(agent.session.id, { agent, cwd: agent.session.header.cwd })
+        sessions.set(agent.session.id, { agent, get cwd() { return projectCwd(ctx, agent) } })
         // Registered on the agent's fiber: disposed with the agent, scoped to it alone.
         // The text re-resolves the session value at every assembly, so a
         // mid-session goal change reaches the next model step through this
