@@ -232,14 +232,6 @@ async function writeCustomPrompts(doc: PromptDocument, home: string) {
   await rename(tmp, target)
 }
 
-// Called only for a known built-in ID, serialized with the custom prompt writes.
-export async function setBuiltinGoalOk(id: string, goalOk: boolean, home = dshHome()) {
-  const doc = await readCustomPrompts(home)
-  doc.builtinGoalOk = { ...doc.builtinGoalOk, [id]: goalOk }
-  await writeCustomPrompts(doc, home)
-  return doc
-}
-
 /**
  * Append one custom preset with a generated id.
  * @param input - the editable fields (all optional).

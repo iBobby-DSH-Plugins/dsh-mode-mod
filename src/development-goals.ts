@@ -7,7 +7,7 @@ import { GOALS, loadGoalTexts, renderGoalSection } from './presets.js'
 import {
   clearProjectValues, createCustomPrompt, deleteCustomPrompt, lookupProjectValue, readCustomPrompts,
   readSessionOverrides, readStore, resolveProjectRoot, retireSessionValues, setProjectValue,
-  setSessionOverride, setBuiltinGoalOk, updateCustomPrompt,
+  setSessionOverride, updateCustomPrompt,
 } from './preset-store.js'
 
 /** A session id the goal API accepts even when no live agent owns it (a closed session's stored value). */
@@ -412,13 +412,7 @@ export function installDevelopmentGoals(ctx: HostContext, config: { defaultGoal?
       const id = typeof body?.id === 'string' ? body.id : ''
       try {
         if (builtinById.has(id)) {
-          const flag = body.goalOk
-          if (action !== 'set-builtin-goal-ok' || typeof flag !== 'boolean') {
-            json(res, 400, { error: 'built-in prompt text is read-only' })
-            return
-          }
-          customSnapshot = await writePrompts(() => setBuiltinGoalOk(id, flag))
-          json(res, 200, promptsPayload())
+          json(res, 400, { error: 'built-in presets are read-only' })
           return
         }
         if (action === 'create') {

@@ -41,5 +41,6 @@ export interface ClientContext {
  }
  slots: {
  inject(name: string, fn: () => (() => void)): () => void
- register<P>(options: { name: string; id: string; order: number; label?(): string; inject?(sessionId: string): Partial<P> }, component: React.ComponentType<P>): () => void
+ register(options: { name: 'plugins.bundle.config'; key: '@local/dsh-mode-mod' }, component: React.ComponentType): () => void
+ register<P>(options: { name: string; id: string; order: number; inject?(sessionId: string): Partial<P> }, component: React.ComponentType<P>): () => void
 } }

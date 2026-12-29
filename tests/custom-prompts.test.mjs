@@ -253,7 +253,7 @@ test('deleting a custom preset nulls every reference and never rewrites a runnin
   assert.equal(readJson(sessionsFile(h)).retired[LIVE], undefined)
 })
 
-test('Goal OK is durable picker metadata for both kinds of preset and never changes the system prompt', async () => {
+test('Goal OK is read-only for built-ins and persists for custom presets', async () => {
   const { plugin, live } = fixture()
   const post = body => callRoute(plugin.routes.get('/api/goal-verifier/prompt'), { body })
   const list = current => callRoute(current.routes.get('/api/goal-verifier/state'), { url: '/?session=' + LIVE })
@@ -264,15 +264,16 @@ test('Goal OK is durable picker metadata for both kinds of preset and never chan
   const section = live.sections.get('goal-verifier:goal')
   const before = section.text()
   assert.match(before, /analysis, verification, construction, and delivery/)
-  assert.equal((await post({ action: 'set-builtin-goal-ok', id: 'reverse-engineering', goalOk: false })).status, 200)
+  assert.equal((await post({ action: 'set-builtin-goal-ok', id: 'reverse-engineering', goalOk: false })).status, 400)
+  assert.equal((await post({ action: 'update', id: 'prototype', preset: { goalOk: true } })).status, 400)
   assert.equal(section.text(), before)
   const id = (await create(plugin, { title: 'Audit Coordinator', prompt: 'My custom audit' })).body.createdId
   assert.equal((await post({ action: 'update', id, preset: { goalOk: true } })).status, 200)
   assert.equal((await post({ action: 'update', id, preset: { description: 'kept' } })).status, 200)
   assert.equal((await post({ action: 'update', id, preset: { goalOk: 'false' } })).status, 400)
-  assert.equal((await post({ action: 'set-builtin-goal-ok', id: 'prototype', goalOk: 1 })).status, 400)
+  assert.equal((await post({ action: 'set-builtin-goal-ok', id: 'prototype', goalOk: true })).status, 400)
   const next = (await list(host())).body.goals
-  assert.equal(next.find(row => row.id === 'reverse-engineering').goalOk, false)
+  assert.equal(next.find(row => row.id === 'reverse-engineering').goalOk, true)
   assert.equal(next.find(row => row.id === id).goalOk, true)
   assert.deepEqual(next.filter(row => row.name === 'Audit Coordinator').map(row => row.custom), [false, true])
 })
@@ -282,7 +283,7 @@ test('existing verifier documents retain IDs, session choices, retired text and 
   const dir = join(h, 'plugin/data/goal-verifier')
   const id = 'custom-aabbccddeeff'
   const file = join(dir, 'custom-system-prompts.json')
-  writeJson(file, { version: 1, prompts: [{ id, title: 'Reverse Engineering', prompt: 'legacy text' }] })
+  writeJson(file, { version: 1, builtinGoalOk: { prototype: true }, prompts: [{ id, title: 'Reverse Engineering', prompt: 'legacy text' }] })
   writeJson(join(dir, 'project-system-prompt-preset.json'), { version: 1, projects: { [CWD]: 'software' } })
   writeJson(join(dir, 'session-goal-overrides.json'), { version: 1, sessions: { [LIVE]: id }, retired: {
     [CLOSED]: { id: 'custom-112233445566', title: 'Old', text: 'kept after deletion' },
@@ -293,11 +294,13 @@ test('existing verifier documents retain IDs, session choices, retired text and 
   const state = await callRoute(plugin.routes.get('/api/goal-verifier/state'), { url: '/?session=' + LIVE })
   assert.equal(state.body.projectValue, 'software')
   assert.equal(state.body.effectiveGoal, id)
+  assert.equal(state.body.goals.find(row => row.id === 'prototype').goalOk, true)
   assert.equal(state.body.goals.find(row => row.id === id).goalOk, false)
   assert.equal(live.sections.get('goal-verifier:goal').text(), 'legacy text')
   assert.equal(retired.sections.get('goal-verifier:goal').text(), 'kept after deletion')
   assert.equal(readJson(file).prompts[0].goalOk, undefined)
   await callRoute(plugin.routes.get('/api/goal-verifier/prompt'), { body: { action: 'update', id, preset: { goalOk: true } } })
+  assert.deepEqual(readJson(file).builtinGoalOk, { prototype: true })
   assert.equal(readJson(file).prompts[0].goalOk, true)
   assert.equal(readJson(file).prompts[0].prompt, 'legacy text')
 })

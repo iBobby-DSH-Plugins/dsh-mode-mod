@@ -1,4 +1,4 @@
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives';
 import * as React from 'react';
 import type { GoalState, PromptFields, PromptEntry, PromptPayload } from '../preset-protocol.js';
 import type { ClientContext, PickerProps } from '../client-contract.js';
@@ -50,7 +50,7 @@ function listPrompts() {
 
 const presetChanges = new Set<() => void>();
 
-function postPrompts(body: { action: string; id?: string; goalOk?: boolean; preset?: Partial<PromptFields> }, keepalive?: boolean) {
+function postPrompts(body: { action: string; id?: string; preset?: Partial<PromptFields> }, keepalive?: boolean) {
 	const payload = JSON.stringify(body);
 	let bytes = payload.length;
 	try { bytes = new TextEncoder().encode(payload).length; } catch {}
@@ -70,7 +70,7 @@ function postPrompts(body: { action: string; id?: string; goalOk?: boolean; pres
 
 const LABELS_ZH = {
 	goal: "系统提示词预设",
-	goalOkHint: "推荐用于持续执行。运行 Goal 时，未勾选的预设会在会话顶栏闪烁提醒。",
+	goalOkHint: "推荐用于持续执行。运行 Goal 时，未开启此选项的预设会在会话顶栏闪烁提醒。",
 	goalWarning: "当前预设未标记 Goal OK，建议选择适合持续执行的预设。",
 	none: "无预设",
 	noneDesc: "不向系统提示词叠加目标文本",
@@ -83,10 +83,10 @@ const LABELS_ZH = {
 	clearStar: "取消项目默认",
 	starHint: "☆ = 项目默认,不影响本会话",
 	manageTitle: "系统提示词管理",
-	manageIntro: "管理叠加到系统提示词上的预设。内置文本只读，自定义预设自动保存。",
+	manageIntro: "管理叠加到系统提示词上的预设。内置预设只读，自定义预设自动保存。",
 	builtinGroup: "内置预设",
 	customGroup: "自定义预设",
-	builtinBadge: "内置 · 文本只读",
+	builtinBadge: "内置 · 只读",
 	customBadge: "自定义",
 	draftBadge: "草稿",
 	untitled: "未命名",
@@ -131,10 +131,10 @@ const LABELS_EN = {
 	clearStar: "Clear project default",
 	starHint: "☆ = project default; does not change this session",
 	manageTitle: "System prompt management",
-	manageIntro: "Manage the presets layered onto the system prompt. Built-in text is read-only. Custom presets save automatically.",
+	manageIntro: "Manage the presets layered onto the system prompt. Built-in presets are read-only. Custom presets save automatically.",
 	builtinGroup: "Built-in presets",
 	customGroup: "Custom presets",
-	builtinBadge: "Built-in · read-only text",
+	builtinBadge: "Built-in · read-only",
 	customBadge: "Custom",
 	draftBadge: "Draft",
 	untitled: "Untitled",
@@ -547,27 +547,27 @@ function DevelopmentGoalPicker({ sessionId, developmentGoals, seat, useProjectio
 const PROMPT_LIMITS = { title: 80, description: 200, prompt: 64 * 1024 };
 
 const managerStyles: Record<string, React.CSSProperties> = {
-	page: { display: "flex", flexDirection: "column", gap: "24px", minWidth: 0, maxWidth: "720px", height: "100%", minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
+	page: { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0, minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
 	header: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
-	title: { margin: 0, fontSize: "16px", lineHeight: "24px", fontWeight: 500 },
-	intro: { margin: 0, fontSize: "14px", lineHeight: "22px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
+	title: { margin: 0, fontSize: "13px", lineHeight: 1.5, fontWeight: 600 },
+	intro: { margin: 0, fontSize: "12px", lineHeight: 1.5, color: "var(--dsw-alias-label-tertiary, #81858c)" },
 	body: { display: "flex", gap: "16px", alignItems: "stretch", flexWrap: "wrap", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
-	list: { flex: "0 0 190px", minWidth: "160px", display: "flex", flexDirection: "column", minHeight: 0 },
+	list: { flex: "1 1 164px", minWidth: 0, maxHeight: "min(54vh, 480px)", display: "flex", flexDirection: "column", minHeight: 0 },
 	listScroll: { display: "flex", flexDirection: "column", gap: "4px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" },
 	listFooter: { flexShrink: 0, paddingTop: "6px" },
-	editor: { flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
+	editor: { flex: "4 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
 	preset: { display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
-	group: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px 2px", fontSize: "11px", lineHeight: "16px", letterSpacing: "0.03em", color: "var(--dsw-alias-label-caption, #adb2b8)" },
+	group: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px 2px", fontSize: "11px", lineHeight: "16px", letterSpacing: "0.03em", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 	rowTitle: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px", lineHeight: "18px", fontWeight: 500 },
-	rowDesc: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", lineHeight: "16px", color: "var(--dsw-alias-label-caption, #adb2b8)" },
+	rowDesc: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", lineHeight: "16px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 	badge: { flex: "none", padding: "0 6px", borderRadius: "999px", fontSize: "10px", lineHeight: "16px", color: "var(--dsw-alias-label-tertiary, #81858c)", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)" },
 	hint: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 	error: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-state-error-primary, #ec1313)" },
 	banner: { fontSize: "12px", lineHeight: "18px", padding: "8px 10px", borderRadius: "8px", border: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1))", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-secondary, #61666b)" },
 	field: { display: "flex", flexDirection: "column", gap: "6px", minWidth: 0, flexShrink: 0 },
-	label: { fontSize: "13px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary, #61666b)" },
+	label: { fontSize: "13px", lineHeight: 1.5, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
 
-	textarea: { boxSizing: "border-box", width: "100%", minHeight: "160px", maxHeight: "420px", padding: "10px", border: "1px solid transparent", borderRadius: "8px", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none", resize: "vertical", flexShrink: 0 },
+	textarea: { boxSizing: "border-box", width: "100%", minHeight: "160px", maxHeight: "420px", padding: "10px", border: "0.5px solid var(--dsw-alias-border-l4)", borderRadius: "var(--dsw-radius-md)", background: "var(--dsw-alias-bg-layer-3)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none", resize: "vertical", flexShrink: 0 },
 
 
 };
@@ -640,13 +640,15 @@ function PromptTextField({ label, value, placeholder, maxLength, readOnly, multi
 			: React.createElement(Input, { ...common, style: undefined }));
 }
 
-function goalOkControl(checked: boolean, change: (value: boolean) => void, disabled = false) {
-	return React.createElement("label", { style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", ...managerStyles.label } },
-		React.createElement("input", { type: "checkbox", checked, disabled, "aria-label": "Goal OK", onChange: (event: React.ChangeEvent<HTMLInputElement>) => change(event.target.checked) }),
-		"Goal OK", React.createElement("span", { style: managerStyles.hint }, L.goalOkHint));
+function goalOkControl(checked: boolean, change?: (value: boolean) => void) {
+	return React.createElement("div", { style: { display: "flex", gap: "12px", alignItems: "center", justifyContent: "space-between" } },
+		React.createElement("div", null,
+			React.createElement("div", { style: managerStyles.label }, "Goal OK"),
+			React.createElement("div", { style: managerStyles.hint }, L.goalOkHint)),
+		React.createElement(Switch, { label: "Goal OK", checked, disabled: !change, onChange: change ?? (() => {}) }));
 }
 
-function BuiltinPresetView({ preset, onChange, saving }: { preset: PromptEntry; onChange(value: boolean): void; saving: boolean }) {
+function BuiltinPresetView({ preset }: { preset: PromptEntry }) {
 	useLabels();
 	return React.createElement("div", { style: managerStyles.preset },
 		React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
@@ -654,7 +656,7 @@ function BuiltinPresetView({ preset, onChange, saving }: { preset: PromptEntry; 
 			React.createElement("span", { style: managerStyles.badge }, L.builtinBadge)),
 		React.createElement(PromptTextField, { label: L.titleLabel, value: preset.title, readOnly: true }),
 		React.createElement(PromptTextField, { label: L.descriptionLabel, value: goalDescription(preset.id, preset.description), readOnly: true }),
-		goalOkControl(preset.goalOk, onChange, saving),
+		goalOkControl(preset.goalOk),
 		React.createElement(PromptTextField, { label: L.promptLabel, value: preset.prompt, readOnly: true, multiline: true, fill: true }));
 }
 
@@ -755,7 +757,7 @@ function CustomPresetEditor({ preset, onLocalChange, onDeleted }: { preset: Prom
 				: React.createElement(Button, { size: "sm", style: { color: "var(--dsw-alias-state-error-primary)" }, onClick: () => setConfirming(true), disabled: deleting }, L.deletePreset)));
 }
 
-function PromptManagerSection() {
+export function PromptManagerSection() {
 	useLabels();
 	const [data, setData] = useState<PromptPayload | null>(null);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -763,19 +765,6 @@ function PromptManagerSection() {
 	const [error, setError] = useState("");
 	const [notice, setNotice] = useState("");
 	const [creating, setCreating] = useState(false);
-	const [savingFlag, setSavingFlag] = useState(false);
-	const setBuiltinFlag = async (id: string, goalOk: boolean) => {
-		setSavingFlag(true);
-		setError("");
-		try {
-			const next = await postPrompts({ action: "set-builtin-goal-ok", id, goalOk });
-			setData(current => current && { ...current, builtins: next.builtins });
-		} catch (failure) {
-			setError(errorDetails(failure).message || L.saveFailed);
-		} finally {
-			setSavingFlag(false);
-		}
-	};
 
 	const load = () => {
 		setLoading(true);
@@ -869,7 +858,7 @@ function PromptManagerSection() {
 					selected === null
 						? React.createElement("div", { style: managerStyles.hint }, L.emptySelection)
 						: selected.kind === "builtin"
-							? React.createElement(BuiltinPresetView, { preset: selected, saving: savingFlag, onChange: value => setBuiltinFlag(selected.id, value) })
+							? React.createElement(BuiltinPresetView, { preset: selected })
 							: React.createElement(CustomPresetEditor, {
 								key: "custom:" + selected.id,
 								preset: selected,
@@ -900,11 +889,4 @@ export function registerDevelopmentGoals(ctx: ClientContext) {
 		order: 0,
 		inject: (sessionId) => ({ developmentGoals: { ...face, labels: L }, seat: "header", watchActivation: activationWatcher(ctx, sessionId) }),
 	}, DevelopmentGoalPicker));
-	// Settings page, right after the shipped "Agent 预设" section.
-	ctx.slots.inject("settings.section", () => ctx.slots.register({
-		name: "settings.section",
-		id: "goal-verifier-prompts",
-		order: 1020,
-		label: () => L.manageTitle,
-	}, PromptManagerSection));
 }

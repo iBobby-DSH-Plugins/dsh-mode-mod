@@ -16,7 +16,7 @@
 https://github.com/iBobby-DSH-Plugins/dsh-mode-mod.git
 ```
 
-在新会话或会话顶部选择提示词预设。运行 Goal 时，未标记 **Goal OK** 的预设会红白闪烁提醒。可在「设置 → 系统提示词管理」调整标记。
+在新会话或会话顶部选择提示词预设。运行 Goal 时，未标记 **Goal OK** 的预设会红白闪烁提醒。内置预设的标记只读。自定义预设可在「插件 → 我的 → 模式与提示词预设 → 设置 → 系统提示词管理」调整标记。
 
 ![预设编辑器中的 Goal OK 选项](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-mode-mod/main/docs/images/goal-presets.webp)
 

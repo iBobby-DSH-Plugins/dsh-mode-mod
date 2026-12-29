@@ -35,12 +35,14 @@ test('built Client keeps the native hero, header and settings registrations', ()
   assert.deepEqual(entries.map(({ options }) => [options.name, options.id, options.order]), [
     ['conversation.hero.options', 'mode-mod-language-picker', 1],
     ['conversation.session.header.actions', 'mode-mod-language-switch', 1],
-    ['settings.section', 'mode-mod-languages', 1030],
+    ['plugins.bundle.config', undefined, undefined],
   ])
   assert.equal(entries[0].component, entries[1].component)
   assert.equal(entries[0].options.inject('session-a').seat, 'hero')
   assert.equal(entries[1].options.inject('session-a').seat, 'header')
-  assert.equal(entries[2].options.label(), 'Language requirements')
+  assert.equal(entries[2].options.key, '@local/dsh-mode-mod')
+  const managers = React.Children.toArray(entries[2].component().props.children)
+  assert.deepEqual(managers.map(child => child.type.name), ['PromptManagerSection', 'LanguageManagerSection'])
 })
 
 test('built Client sends language requirements through the shared project backend', async () => {

@@ -1,4 +1,4 @@
-import { registerDevelopmentGoals } from './client/development-goals.js';
+import { PromptManagerSection, registerDevelopmentGoals } from './client/development-goals.js';
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 import * as React from 'react';
 import type { LanguageEntry, LanguageState } from './protocol.js';
@@ -76,8 +76,8 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			cancel: "取消",
 			language: "语言要求",
 			languageNone: "未选择",
-			languageManageHint: "条目在设置 → 语言要求管理中维护；勾选结果注入本项目所有会话（含子代理）",
-			languageNoEntries: "还没有语言要求条目，请先在设置中新增。",
+			languageManageHint: "条目在插件 → 我的 → 模式与提示词预设 → 设置 → 语言要求管理中维护；勾选结果注入本项目所有会话（含子代理）",
+			languageNoEntries: "还没有语言要求条目，请在「模式与提示词预设」插件设置中新增。",
 			languageEmptySelection: "从左侧选择一个条目，或新增一个。",
 			languageLoadFailed: "加载语言要求失败。",
 			languageManagerTitle: "语言要求管理",
@@ -108,8 +108,8 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 			cancel: "Cancel",
 			language: "Language requirements",
 			languageNone: "None selected",
-			languageManageHint: "Entries live in Settings → Language requirements; the selection is injected into every session of this project (subagents included)",
-			languageNoEntries: "No language requirements yet. Add one in Settings.",
+			languageManageHint: "Entries live in Plugins → My Plugins → Modes & Prompts → Settings → Language requirements; the selection is injected into every session of this project (subagents included)",
+			languageNoEntries: "No language requirements yet. Add one in the Modes & Prompts plugin settings.",
 			languageEmptySelection: "Select an entry on the left, or add one.",
 			languageLoadFailed: "Failed to load language requirements.",
 			languageManagerTitle: "Language requirements",
@@ -370,27 +370,27 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 		const PROMPT_LIMITS = { title: 80, prompt: 64 * 1024 };
 
 		const managerStyles: Record<string, React.CSSProperties> = {
-			page: { display: "flex", flexDirection: "column", gap: "24px", minWidth: 0, maxWidth: "720px", height: "100%", minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
+			page: { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0, minHeight: 0, boxSizing: "border-box", color: "var(--dsw-alias-label-primary, #0f1115)" },
 			header: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
-			title: { margin: 0, fontSize: "16px", lineHeight: "24px", fontWeight: 500 },
-			intro: { margin: 0, fontSize: "14px", lineHeight: "22px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
+			title: { margin: 0, fontSize: "13px", lineHeight: 1.5, fontWeight: 600 },
+			intro: { margin: 0, fontSize: "12px", lineHeight: 1.5, color: "var(--dsw-alias-label-tertiary, #81858c)" },
 			body: { display: "flex", gap: "16px", alignItems: "stretch", flexWrap: "wrap", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
-			list: { flex: "0 0 190px", minWidth: "160px", display: "flex", flexDirection: "column", minHeight: 0 },
+			list: { flex: "1 1 164px", minWidth: 0, maxHeight: "min(54vh, 480px)", display: "flex", flexDirection: "column", minHeight: 0 },
 			listScroll: { display: "flex", flexDirection: "column", gap: "4px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" },
 			listFooter: { flexShrink: 0, paddingTop: "6px" },
-			editor: { flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
+			editor: { flex: "4 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 },
 			preset: { display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, flex: "1 1 auto", minHeight: 0 },
 			group: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px 2px", fontSize: "11px", lineHeight: "16px", letterSpacing: "0.03em", color: "var(--dsw-alias-label-secondary)" },
 			rowTitle: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px", lineHeight: "18px", fontWeight: 500 },
-			rowDesc: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", lineHeight: "16px", color: "var(--dsw-alias-label-caption, #adb2b8)" },
+			rowDesc: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", lineHeight: "16px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 
 			hint: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-tertiary, #81858c)" },
 			error: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-state-error-primary, #ec1313)" },
 			banner: { fontSize: "12px", lineHeight: "18px", padding: "8px 10px", borderRadius: "8px", border: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1))", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-secondary, #61666b)" },
 			field: { display: "flex", flexDirection: "column", gap: "6px", minWidth: 0, flexShrink: 0 },
-			label: { fontSize: "13px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary, #61666b)" },
+			label: { fontSize: "13px", lineHeight: 1.5, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
 
-			textarea: { boxSizing: "border-box", width: "100%", minHeight: "160px", maxHeight: "420px", padding: "10px", border: "1px solid transparent", borderRadius: "8px", background: "var(--dsw-alias-bg-module-platform, #f5f6f7)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none", resize: "vertical", flexShrink: 0 },
+			textarea: { boxSizing: "border-box", width: "100%", minHeight: "160px", maxHeight: "420px", padding: "10px", border: "0.5px solid var(--dsw-alias-border-l4)", borderRadius: "var(--dsw-radius-md)", background: "var(--dsw-alias-bg-layer-3)", color: "var(--dsw-alias-label-primary, #0f1115)", font: "inherit", fontSize: "13px", lineHeight: "20px", outline: "none", resize: "vertical", flexShrink: 0 },
 
 
 		};
@@ -658,6 +658,12 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 								}))));
 		}
 
+		function ModeSettings() {
+			return React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "32px", minWidth: 0 } },
+				React.createElement(PromptManagerSection),
+				React.createElement(LanguageManagerSection));
+		}
+
 		function apply(ctx: ClientContext) {
 			const languageFace = {
 				load: listLanguages,
@@ -676,12 +682,10 @@ const { Menu, IconChevronDownOutlineRegular } = primitives;
 				order: 1,
 				inject: (sessionId) => ({ language: { ...languageFace }, seat: "header" }),
 			}, ModeModLanguagePicker));
-			ctx.slots.inject("settings.section", () => ctx.slots.register({
-				name: "settings.section",
-				id: "mode-mod-languages",
-				order: 1030,
-				label: () => L.languageManagerTitle,
-			}, LanguageManagerSection));
+			ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
+				name: "plugins.bundle.config",
+				key: "@local/dsh-mode-mod",
+			}, ModeSettings));
 			registerDevelopmentGoals(ctx);
 		}
 

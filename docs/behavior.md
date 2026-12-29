@@ -138,7 +138,7 @@
    - **Entries** are global
      (`$DSH_HOME/plugin/data/mode-mod/language-requirements.json`, atomic
      writes, ids `lang-<12 hex>`), each a name plus a multi-line requirement
-     body. There are no built-in entries. Settings → 语言要求管理 adds, edits
+     body. There are no built-in entries. Plugins → My Plugins → Modes & Prompts → Settings → Language requirements adds, edits
      and deletes them; edits auto-save (no Save button) and an entry joins the
      picker once both its name and body are non-empty. A changed body gets a fresh internal delivery ID. There is no edit counter or revision history. Saving unchanged text or renaming an entry keeps its delivery ID.
    - **Selection is project-level only**

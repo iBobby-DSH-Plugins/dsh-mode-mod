@@ -16,7 +16,7 @@ In DSH Desktop, open Plugins → Add plugin → Git repository and paste this UR
 https://github.com/iBobby-DSH-Plugins/dsh-mode-mod.git
 ```
 
-Pick a prompt preset when starting a session or in its header. During an active Goal, presets without **Goal OK** flash red and white. Change the flag in Settings → System prompt management.
+Pick a prompt preset when starting a session or in its header. During an active Goal, presets without **Goal OK** flash red and white. Built-in flags are read-only. Change custom flags in Plugins → My Plugins → Modes & Prompts → Settings → System prompt management.
 
 ![Goal OK in the preset editor](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-mode-mod/main/docs/images/goal-presets.webp)
 

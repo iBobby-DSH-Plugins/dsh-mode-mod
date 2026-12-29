@@ -76,7 +76,8 @@ function editorHarness() {
     }
     return owner
   }
-  const managerType = registrations.find(({ options }) => options.id === 'mode-mod-languages').component
+  const settings = registrations.find(({ options }) => options.key === '@local/dsh-mode-mod').component()
+  const managerType = settings.children.find(child => child.type.name === 'LanguageManagerSection').type
   return { manager: mount(managerType), mount, requests, timers }
 }
 
