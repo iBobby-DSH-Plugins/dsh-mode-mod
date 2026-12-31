@@ -4,7 +4,7 @@
 
 Save project language requirements and switch between system prompts and research modes.
 
-DSH 0.4.0-rc.1 verified by source review, automated checks and isolated Web loading. Desktop testing on this version is pending.
+Verified with DSH 0.4.0-rc.2 through source review, automated checks and isolated Web loading. Desktop testing is pending.
 
 Plugin Node.js range `^22.19.0 || >=24.0.0`
 
